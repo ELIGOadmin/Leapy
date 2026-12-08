@@ -30,12 +30,12 @@ data class UiState(
     val status: CarStatus? = null,
     val lastFetchMillis: Long? = null,
     val invitations: List<ShareInvitation> = emptyList(),
-    /** Label of the command being sent right now (controls are locked, its icon is blue). */
-    val busy: String? = null,
-    /** Label of the command the car just confirmed: its icon is green for a few seconds. */
-    val confirmed: String? = null,
-    /** Label of the command that just failed: its icon is red for a few seconds. */
-    val failed: String? = null,
+    /** Labels of the commands on their way to the car: their icons are blue. Other controls stay usable. */
+    val sending: Set<String> = emptySet(),
+    /** Labels of the commands the car just confirmed: their icons are green for a few seconds. */
+    val confirmed: Set<String> = emptySet(),
+    /** Labels of the commands that just failed: their icons are red for a few seconds. */
+    val failed: Set<String> = emptySet(),
     val message: String? = null,
     val error: String? = null,
     val climateTemp: Int = 21,
@@ -45,7 +45,10 @@ data class UiState(
     val quickItems: List<String> = emptyList(),
     /** True while the app asks the car itself to send fresh status. */
     val waking: Boolean = false,
-)
+) {
+    /** Some command on its way to the car, or null when none is. */
+    val busy: String? get() = sending.firstOrNull()
+}
 
 class CarViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SecureStore(app)
@@ -177,7 +180,11 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun send(cmd: Command) = run(cmd.label, expectedAfter(cmd), Command.sunshadeTarget(cmd)) { cl, vin -> cl.send(vin, cmd) }
+    fun send(cmd: Command) = run(cmd.label, expectedAfter(cmd), Command.sunshadeTarget(cmd), expectKey(cmd)) { cl, vin -> cl.send(vin, cmd) }
+
+    /** Commands with the same key change the same thing, so a newer one replaces the older expected state. */
+    private fun expectKey(cmd: Command): String =
+        if (cmd.cmdId == "301") "301:" + cmd.content.substringAfter("\"").substringBefore(",") else cmd.cmdId
 
     fun startClimate(mode: Command.Companion.ClimateMode, temp: Int, fan: Int) {
         store.lastClimateTemp = temp
@@ -192,7 +199,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
      * keeps reporting the old value for a while, so the app shows the expected state until the car
      * reports the same thing (or a few minutes pass).
      */
-    private class Expected(val patch: (CarStatus) -> CarStatus, val until: Long)
+    private class Expected(val patch: (CarStatus) -> CarStatus, val until: Long, val key: String? = null)
     private val expected = mutableListOf<Expected>()
 
     private fun withExpected(s: CarStatus): CarStatus = synchronized(expected) {
@@ -231,27 +238,30 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         else -> null
     }
 
-    private fun run(label: String, expect: ((CarStatus) -> CarStatus)? = null, sunshadeTarget: Int? = null, action: (LeapmotorClient, String) -> Unit) {
+    private fun run(label: String, expect: ((CarStatus) -> CarStatus)? = null, sunshadeTarget: Int? = null, key: String? = null, action: (LeapmotorClient, String) -> Unit) {
         val cl = client ?: return
         val vin = _state.value.vehicle?.vin ?: return
-        if (_state.value.busy != null) return
-        clearFeedback?.cancel()
-        _state.update { it.copy(busy = label, confirmed = null, failed = null, error = null, message = null) }
+        // Only the same command is ignored while it runs; every other control stays usable.
+        if (label in _state.value.sending) return
+        feedbackJobs.remove(label)?.cancel()
+        _state.update { it.copy(sending = it.sending + label, confirmed = it.confirmed - label, failed = it.failed - label, error = null, message = null) }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { action(cl, vin) }
-                // The car answered: the icon turns green.
-                _state.update { it.copy(confirmed = label) }
                 // The car accepted it: show the new state right away.
                 if (expect != null) {
-                    synchronized(expected) { expected += Expected(expect, System.currentTimeMillis() + 5 * 60_000) }
+                    synchronized(expected) {
+                        // E.g. seat heat 3 then off: the old "level 3" must not come back once the car reports off.
+                        if (key != null) expected.removeAll { it.key == key }
+                        expected += Expected(expect, System.currentTimeMillis() + 5 * 60_000, key)
+                    }
                     _state.update { st -> st.copy(status = st.status?.let(expect)) }
                 }
                 hotUntil = System.currentTimeMillis() + 3 * 60_000
-                // Keep the buttons locked until the car reports its new state.
+                // The car answered: the icon turns green (the sunshade only once it has moved).
+                if (sunshadeTarget == null) done(label)
                 delay(3000)
                 runCatching { fetchStatus(cl) }
-                // The sunshade takes a while to move: keep the spinner until the car reports it has stopped there.
                 if (sunshadeTarget != null) {
                     for (i in 0 until 10) {
                         val level = _state.value.status?.sunshadeLevel
@@ -259,24 +269,29 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                         delay(2500)
                         runCatching { fetchStatus(cl) }
                     }
+                    done(label)
                 }
-                _state.update { it.copy(busy = null) }
-                fadeFeedback()
             } catch (e: Exception) {
-                _state.update { it.copy(busy = null, confirmed = null, failed = label, error = friendly(e)) }
-                fadeFeedback()
+                _state.update { it.copy(sending = it.sending - label, confirmed = it.confirmed - label, failed = it.failed + label, error = friendly(e)) }
+                fadeFeedback(label)
             }
         }
     }
 
-    private var clearFeedback: kotlinx.coroutines.Job? = null
+    private fun done(label: String) {
+        _state.update { it.copy(sending = it.sending - label, confirmed = it.confirmed + label) }
+        fadeFeedback(label)
+    }
+
+    private val feedbackJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
 
     /** Green (or red) stays a moment after the command is done, then the icon goes back to normal. */
-    private fun fadeFeedback() {
-        clearFeedback?.cancel()
-        clearFeedback = viewModelScope.launch {
+    private fun fadeFeedback(label: String) {
+        feedbackJobs.remove(label)?.cancel()
+        feedbackJobs[label] = viewModelScope.launch {
             delay(2500)
-            _state.update { it.copy(confirmed = null, failed = null) }
+            _state.update { it.copy(confirmed = it.confirmed - label, failed = it.failed - label) }
+            feedbackJobs.remove(label)
         }
     }
 

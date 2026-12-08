@@ -76,11 +76,15 @@ fun UiState.phaseOf(vararg labels: String): CmdPhase = phaseOf { it in labels }
 fun UiState.phaseOf(vararg cmds: Command): CmdPhase = phaseOf { l -> cmds.any { it.label == l } }
 
 fun UiState.phaseOf(match: (String) -> Boolean): CmdPhase = when {
-    failed?.let(match) == true -> CmdPhase.Failed
-    confirmed?.let(match) == true -> CmdPhase.Confirmed
-    busy?.let(match) == true -> CmdPhase.Sent
+    failed.any(match) -> CmdPhase.Failed
+    confirmed.any(match) -> CmdPhase.Confirmed
+    sending.any(match) -> CmdPhase.Sent
     else -> CmdPhase.Idle
 }
+
+/** Which of these commands is running or just finished, so a caption can say "opens" or "closes". */
+fun UiState.activeOf(vararg cmds: Command): Command? =
+    cmds.firstOrNull { it.label in failed || it.label in confirmed || it.label in sending }
 
 /** The colour a control takes for its command phase, or [idle] when nothing is going on. */
 fun cmdColor(phase: CmdPhase, idle: Color): Color = when (phase) {
@@ -114,7 +118,7 @@ fun cmdBackground(phase: CmdPhase, idle: Color = Color.Transparent): Color {
     return c
 }
 
-/** True while a command is on its way to the car: every other control is locked and dimmed. */
+/** Locks other controls while a command runs. Always false now: Torben wants every control usable. */
 val LocalCarBusy = compositionLocalOf { false }
 
 /** Dims a control that is locked because another command is running. */
@@ -156,7 +160,7 @@ fun QuickAction(
     val locked = LocalCarBusy.current && phase == CmdPhase.Idle
     Column(Modifier.lockedLook(locked), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(56.dp).clip(CircleShape).background(cmdBackground(phase)).combinedClickable(
+            Modifier.size(56.dp).clip(CircleShape).combinedClickable(
                 enabled = enabled && !running && !locked,
                 onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
@@ -167,9 +171,10 @@ fun QuickAction(
             else Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp))
         }
         Text(
-            caption ?: "", fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
+            caption ?: "", fontWeight = FontWeight.Medium,
             color = cmdColor(phase, if (active) C.Accent else C.On.copy(alpha = 0.85f)),
-            maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(64.dp).height(17.dp),
+            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(70.dp).height(28.dp),
         )
     }
 }

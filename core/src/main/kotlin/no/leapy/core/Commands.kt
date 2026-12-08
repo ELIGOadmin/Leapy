@@ -77,7 +77,7 @@ data class Command(val label: String, val cmdId: String, val content: String, va
 
         /** Seat position 1 = driver, 2 = front passenger; level 0-3. */
         fun seatHeat(position: Int, level: Int) =
-            Command("Setevarme", "301", value("$position,${level.coerceIn(0, 3)}"))
+            Command(if (position == 1) "Setevarme fører" else "Setevarme passasjer", "301", value("$position,${level.coerceIn(0, 3)}"))
 
         fun seatVentilation(position: Int, level: Int) =
             Command("Seteventilasjon", "370", value("$position,${level.coerceIn(0, 3)}"))

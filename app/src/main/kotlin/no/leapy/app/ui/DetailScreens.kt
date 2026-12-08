@@ -91,7 +91,6 @@ import java.util.Locale
 fun ClimateScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
     val s = state.status
     var temp by remember { mutableIntStateOf(state.climateTemp) }
-    val busy = state.busy
     DetailPage("Klima", onBack) {
         Text(s?.interiorTemp?.let { "Inne ${fmt1(it)}°" } ?: "", color = C.Sub, fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
@@ -114,9 +113,9 @@ fun ClimateScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         val powerPhase = phase("power") { it.startsWith("Klima") }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(76.dp).lockedLook(busy != null && powerPhase == CmdPhase.Idle).clip(CircleShape)
+                Modifier.size(76.dp).clip(CircleShape)
                     .background(cmdTint(powerPhase, if (on) C.Accent else C.CardHigh))
-                    .clickable(enabled = busy == null) {
+                    .clickable(enabled = powerPhase != CmdPhase.Sent) {
                         origin = "power"
                         if (on && temp == state.climateTemp) vm.send(Command.AC_OFF)
                         else vm.startClimate(defaultMode(s?.interiorTemp, temp), temp, 4)
@@ -130,16 +129,15 @@ fun ClimateScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
 
         // Seats and wheel: tap cycles the level
-        val seat: (String) -> Boolean = { it == "Setevarme" }
         val wheel: (String) -> Boolean = { it == Command.STEERING_HEAT_ON.label || it == Command.STEERING_HEAT_OFF.label }
         Row(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Fører", s?.driverSeatHeat ?: 0, 3, phase("driver", seat), Modifier.weight(1f)) {
+            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Fører", s?.driverSeatHeat ?: 0, 3, state.phaseOf(Command.seatHeat(1, 0).label), Modifier.weight(1f)) {
                 send("driver", Command.seatHeat(1, it))
             }
-            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Passasjer", s?.passengerSeatHeat ?: 0, 3, phase("passenger", seat), Modifier.weight(1f)) {
+            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Passasjer", s?.passengerSeatHeat ?: 0, 3, state.phaseOf(Command.seatHeat(2, 0).label), Modifier.weight(1f)) {
                 send("passenger", Command.seatHeat(2, it))
             }
-            HeatTile(ImageVector.vectorResource(R.drawable.ic_steering_heat), "Ratt", if (s?.steeringWheelHeat == true) 1 else 0, 1, phase("wheel", wheel), Modifier.weight(1f)) {
+            HeatTile(ImageVector.vectorResource(R.drawable.ic_steering_heat), "Ratt", if (s?.steeringWheelHeat == true) 1 else 0, 1, state.phaseOf(wheel), Modifier.weight(1f)) {
                 send("wheel", if (it > 0) Command.STEERING_HEAT_ON else Command.STEERING_HEAT_OFF)
             }
         }
@@ -152,10 +150,10 @@ fun ClimateScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         SwitchRow("Hurtigvarme", s?.rapidHeatOn, phase = phase("rapid") { it == Command.QUICK_HEAT.label || it == acOff }) {
             send("rapid", if (it) Command.QUICK_HEAT else Command.AC_OFF)
         }
-        SwitchRow("Speilvarme", s?.mirrorHeatOn, phase = phase("mirror") { it == Command.MIRROR_HEAT_ON.label || it == Command.MIRROR_HEAT_OFF.label }) {
+        SwitchRow("Speilvarme", s?.mirrorHeatOn, phase = state.phaseOf(Command.MIRROR_HEAT_ON, Command.MIRROR_HEAT_OFF)) {
             send("mirror", if (it) Command.MIRROR_HEAT_ON else Command.MIRROR_HEAT_OFF)
         }
-        ActionRow("Hurtigkjøling", "Start", phase = phase("cool") { it == Command.QUICK_COOL.label }) { send("cool", Command.QUICK_COOL) }
+        ActionRow("Hurtigkjøling", "Start", phase = state.phaseOf(Command.QUICK_COOL)) { send("cool", Command.QUICK_COOL) }
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -222,7 +220,7 @@ private fun HeatTile(icon: ImageVector, label: String, level: Int, max: Int, cmd
 @Composable
 fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBack: () -> Unit) {
     val s = state.status
-    fun busyWith(vararg c: Command) = c.any { it.label == state.busy }
+    fun busyWith(vararg c: Command) = c.any { it.label in state.sending }
     fun phaseFor(vararg c: Command) = state.phaseOf(*c)
     val tailgate = ImageVector.vectorResource(R.drawable.ic_tailgate)
     val window = ImageVector.vectorResource(R.drawable.ic_window)
@@ -251,7 +249,7 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
             }
         }
         val isShade = { l: String -> l == Command.SUNSHADE_OPEN.label || l == Command.SUNSHADE_CLOSE.label || l.startsWith("Solskjerm til") }
-        SunshadeCard(s?.sunshadeLevel, state.phaseOf(isShade), state.busy?.let(isShade) == true) { level ->
+        SunshadeCard(s?.sunshadeLevel, state.phaseOf(isShade), state.sending.any(isShade)) { level ->
             vm.send(Command.sunshade(level))
         }
         Spacer(Modifier.height(12.dp))

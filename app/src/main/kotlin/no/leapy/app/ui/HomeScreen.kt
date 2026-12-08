@@ -138,50 +138,100 @@ fun HomeScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, go: (Page
 private fun quickSpec(item: QuickItem, state: UiState, vm: CarViewModel, confirmer: Confirmer): QuickSpec {
     val s = state.status
     fun cmd(c: Command) { if (sensitive(c)) confirmer.confirm(c.label) { vm.send(c) } else vm.send(c) }
-    fun phaseFor(vararg c: Command) = state.phaseOf(*c)
+
+    /**
+     * Text under the icon. White/idle: [idle]. Blue: what the car is doing for the command that was sent.
+     * Green: the result. Red: "Feilet".
+     */
+    fun spec(
+        icon: ImageVector, description: String, active: Boolean, idle: String, vararg texts: Triple<Command, String, String>,
+        moving: Boolean = false, onClick: () -> Unit,
+    ): QuickSpec {
+        val cmds = texts.map { it.first }.toTypedArray()
+        val phase = state.phaseOf(*cmds)
+        val t = state.activeOf(*cmds)?.let { c -> texts.first { it.first == c } }
+        val caption = when (phase) {
+            CmdPhase.Sent -> t?.second ?: idle
+            CmdPhase.Confirmed -> t?.third ?: idle
+            CmdPhase.Failed -> "Feilet"
+            CmdPhase.Idle -> idle
+        }
+        return QuickSpec(icon, description, active = active, phase = phase, caption = caption, moving = moving, onClick = onClick)
+    }
+
     return when (item) {
         QuickItem.LOCK -> {
             val locked = s?.locked != false
-            QuickSpec(
-                if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (locked) "Lås opp" else "Lås",
-                active = locked, phase = phaseFor(Command.LOCK, Command.UNLOCK),
-                caption = when (s?.locked) { true -> "Låst"; false -> "Åpen"; null -> null },
+            spec(
+                if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (locked) "Lås opp" else "Lås", locked,
+                when (s?.locked) { true -> "Låst"; false -> "Ulåst"; null -> "Lås" },
+                Triple(Command.LOCK, "Låser", "Låst"), Triple(Command.UNLOCK, "Låser opp", "Låst opp"),
             ) { cmd(if (locked) Command.UNLOCK else Command.LOCK) }
         }
-        QuickItem.CLIMATE -> QuickSpec(Icons.Outlined.Air, "Klima", active = s?.acOn == true, phase = state.phaseOf { it.startsWith("Klima") }, moving = s?.acOn == true) {
-            if (s?.acOn == true) vm.send(Command.AC_OFF)
-            else vm.startClimate(defaultMode(s?.interiorTemp, state.climateTemp), state.climateTemp, 4)
+        QuickItem.CLIMATE -> {
+            val on = s?.acOn == true
+            // Every climate start command has a label starting with "Klima " plus the temperature.
+            val startLabel = state.sending.plus(state.confirmed).plus(state.failed).firstOrNull { it.startsWith("Klima") && it != Command.AC_OFF.label }
+            val start = Command(startLabel ?: "Klima på", "170", "")
+            spec(
+                Icons.Outlined.Air, "Klima", on, if (on) "Klima aktivert" else "Klima",
+                Triple(start, "Klima aktiveres", "Klima aktivert"), Triple(Command.AC_OFF, "Klima deaktiveres", "Klima deaktivert"),
+                moving = on,
+            ) {
+                if (on) vm.send(Command.AC_OFF)
+                else vm.startClimate(defaultMode(s?.interiorTemp, state.climateTemp), state.climateTemp, 4)
+            }
         }
         QuickItem.TAILGATE -> {
             val open = s?.tailgateOpen == true
-            QuickSpec(ImageVector.vectorResource(R.drawable.ic_tailgate), if (open) "Lukk bakluke" else "Åpne bakluke", active = open,
-                phase = phaseFor(Command.TRUNK_OPEN, Command.TRUNK_CLOSE),
-                caption = when (s?.tailgateOpen) { true -> "Åpen"; false -> "Lukket"; null -> null },
+            spec(
+                ImageVector.vectorResource(R.drawable.ic_tailgate), if (open) "Lukk bakluke" else "Åpne bakluke", open,
+                if (open) "Åpen" else "Lukket",
+                Triple(Command.TRUNK_OPEN, "Bakluke åpner", "Åpen"), Triple(Command.TRUNK_CLOSE, "Bakluke lukker", "Lukket"),
             ) { cmd(if (open) Command.TRUNK_CLOSE else Command.TRUNK_OPEN) }
         }
-        QuickItem.CHARGE_PORT -> QuickSpec(Icons.Outlined.EvStation, "Frigjør ladekabel", active = s?.pluggedIn == true,
-            phase = phaseFor(Command.UNLOCK_CHARGER)) { cmd(Command.UNLOCK_CHARGER) }
-        QuickItem.FIND -> QuickSpec(Icons.Outlined.Campaign, "Finn bilen", phase = phaseFor(Command.FIND_CAR)) { vm.send(Command.FIND_CAR) }
-        QuickItem.SENTRY -> QuickSpec(Icons.Outlined.Videocam, "Vaktmodus", active = s?.sentryMode == true,
-            phase = phaseFor(Command.SENTRY_ON, Command.SENTRY_OFF)) { vm.send(if (s?.sentryMode == true) Command.SENTRY_OFF else Command.SENTRY_ON) }
-        QuickItem.PREHEAT -> QuickSpec(ImageVector.vectorResource(R.drawable.ic_battery_heat), "Forvarm batteri",
-            phase = phaseFor(Command.BATTERY_PREHEAT_ON)) { vm.send(Command.BATTERY_PREHEAT_ON) }
+        QuickItem.CHARGE_PORT -> {
+            val plugged = s?.pluggedIn == true
+            spec(
+                Icons.Outlined.EvStation, "Frigjør ladekabel", plugged,
+                when (s?.pluggedIn) { true -> "Tilkoblet"; false -> "Frakoblet"; null -> "Ladekabel" },
+                Triple(Command.UNLOCK_CHARGER, "Frigjør kabel", "Kabel frigjort"),
+            ) { cmd(Command.UNLOCK_CHARGER) }
+        }
+        QuickItem.FIND -> spec(Icons.Outlined.Campaign, "Finn bilen", false, "Finn bilen",
+            Triple(Command.FIND_CAR, "Finner bilen", "Bilen blinker")) { vm.send(Command.FIND_CAR) }
+        QuickItem.SENTRY -> {
+            val on = s?.sentryMode == true
+            spec(
+                Icons.Outlined.Videocam, "Vaktmodus", on, if (on) "Vaktmodus på" else "Vaktmodus",
+                Triple(Command.SENTRY_ON, "Vaktmodus slås på", "Vaktmodus på"), Triple(Command.SENTRY_OFF, "Vaktmodus slås av", "Vaktmodus av"),
+            ) { vm.send(if (on) Command.SENTRY_OFF else Command.SENTRY_ON) }
+        }
+        QuickItem.PREHEAT -> spec(ImageVector.vectorResource(R.drawable.ic_battery_heat), "Forvarm batteri", false, "Forvarm",
+            Triple(Command.BATTERY_PREHEAT_ON, "Starter forvarming", "Forvarmer")) { vm.send(Command.BATTERY_PREHEAT_ON) }
         QuickItem.CHARGE -> {
             val charging = s?.isCharging == true
-            QuickSpec(Icons.Outlined.BatteryChargingFull, if (charging) "Stopp lading" else "Start lading", active = charging,
-                phase = phaseFor(Command.CHARGE_START, Command.CHARGE_STOP)) { vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START) }
+            spec(
+                Icons.Outlined.BatteryChargingFull, if (charging) "Stopp lading" else "Start lading", charging,
+                if (charging) "Lader" else "Lading",
+                Triple(Command.CHARGE_START, "Starter lading", "Lader"), Triple(Command.CHARGE_STOP, "Stopper lading", "Lading stoppet"),
+            ) { vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START) }
         }
         QuickItem.SUNSHADE -> {
             val open = (s?.sunshadePct ?: 0) > 0
-            QuickSpec(Icons.Outlined.WbSunny, if (open) "Lukk solskjerm" else "Åpne solskjerm", active = s?.sunshadePct == 0,
-                phase = phaseFor(Command.SUNSHADE_OPEN, Command.SUNSHADE_CLOSE),
-                caption = when { s?.sunshadePct == null -> null; open -> "Åpen"; else -> "Lukket" },
+            spec(
+                Icons.Outlined.WbSunny, if (open) "Lukk solskjerm" else "Åpne solskjerm", open,
+                when { s?.sunshadePct == null -> "Solskjerm"; open -> "Åpen"; else -> "Lukket" },
+                Triple(Command.SUNSHADE_OPEN, "Solskjerm åpner", "Åpen"), Triple(Command.SUNSHADE_CLOSE, "Solskjerm lukker", "Lukket"),
             ) { vm.send(if (open) Command.SUNSHADE_CLOSE else Command.SUNSHADE_OPEN) }
         }
         QuickItem.WINDOWS -> {
             val open = s?.windowsOpen?.isNotEmpty() == true
-            QuickSpec(ImageVector.vectorResource(R.drawable.ic_window), if (open) "Lukk vinduer" else "Åpne vinduer", active = open,
-                phase = phaseFor(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE)) { cmd(if (open) Command.WINDOWS_CLOSE else Command.WINDOWS_OPEN) }
+            spec(
+                ImageVector.vectorResource(R.drawable.ic_window), if (open) "Lukk vinduer" else "Åpne vinduer", open,
+                if (open) "Åpne" else "Lukket",
+                Triple(Command.WINDOWS_OPEN, "Vinduer åpner", "Åpne"), Triple(Command.WINDOWS_CLOSE, "Vinduer lukker", "Lukket"),
+            ) { cmd(if (open) Command.WINDOWS_CLOSE else Command.WINDOWS_OPEN) }
         }
     }
 }
@@ -306,8 +356,7 @@ private fun ChargePanel(state: UiState, vm: CarViewModel) {
         if (s?.pluggedIn == true || s?.isCharging == true) {
             val charging = s.isCharging
             val phase = state.phaseOf(Command.CHARGE_START, Command.CHARGE_STOP)
-            val locked = state.busy != null && phase == CmdPhase.Idle
-            CmdPill(if (charging) "Stopp" else "Start", phase, enabled = !locked, modifier = Modifier.padding(bottom = 12.dp).lockedLook(locked)) {
+            CmdPill(if (charging) "Stopp" else "Start", phase, modifier = Modifier.padding(bottom = 12.dp)) {
                 vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START)
             }
         }
@@ -318,7 +367,7 @@ private fun ChargePanel(state: UiState, vm: CarViewModel) {
         onChange = { dragging = it },
         onCommit = { v ->
             dragging = null
-            if (v != s?.chargeLimit && state.busy == null) { committed = v; vm.setChargeLimit(v) }
+            if (v != s?.chargeLimit) { committed = v; vm.setChargeLimit(v) }
         },
     )
     Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
