@@ -139,47 +139,46 @@ fun HomeScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, go: (Page
 @Composable
 private fun quickSpec(item: QuickItem, state: UiState, vm: CarViewModel, confirmer: Confirmer): QuickSpec {
     val s = state.status
-    val busy = state.busy
     fun cmd(c: Command) { if (sensitive(c)) confirmer.confirm(c.label) { vm.send(c) } else vm.send(c) }
-    fun busyWith(vararg c: Command) = c.any { it.label == busy }
+    fun phaseFor(vararg c: Command) = state.phaseOf(*c)
     return when (item) {
         QuickItem.LOCK -> {
             val locked = s?.locked != false
             QuickSpec(
                 if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (locked) "Lås opp" else "Lås",
-                active = locked, busy = busyWith(Command.LOCK, Command.UNLOCK),
+                active = locked, phase = phaseFor(Command.LOCK, Command.UNLOCK),
                 caption = when (s?.locked) { true -> "Låst"; false -> "Åpen"; null -> null },
             ) { cmd(if (locked) Command.UNLOCK else Command.LOCK) }
         }
-        QuickItem.CLIMATE -> QuickSpec(Icons.Outlined.Air, "Klima", active = s?.acOn == true, busy = busy?.startsWith("Klima") == true) {
+        QuickItem.CLIMATE -> QuickSpec(Icons.Outlined.Air, "Klima", active = s?.acOn == true, phase = state.phaseOf { it.startsWith("Klima") }) {
             if (s?.acOn == true) vm.send(Command.AC_OFF)
             else vm.startClimate(defaultMode(s?.interiorTemp, state.climateTemp), state.climateTemp, 4)
         }
         QuickItem.TAILGATE -> QuickSpec(ImageVector.vectorResource(R.drawable.ic_tailgate), "Bakluke", active = s?.tailgateOpen == true,
-            busy = busyWith(Command.TRUNK_OPEN, Command.TRUNK_CLOSE)) { cmd(if (s?.tailgateOpen == true) Command.TRUNK_CLOSE else Command.TRUNK_OPEN) }
+            phase = phaseFor(Command.TRUNK_OPEN, Command.TRUNK_CLOSE)) { cmd(if (s?.tailgateOpen == true) Command.TRUNK_CLOSE else Command.TRUNK_OPEN) }
         QuickItem.CHARGE_PORT -> QuickSpec(Icons.Outlined.EvStation, "Frigjør ladekabel", active = s?.pluggedIn == true,
-            busy = busyWith(Command.UNLOCK_CHARGER)) { cmd(Command.UNLOCK_CHARGER) }
-        QuickItem.FIND -> QuickSpec(Icons.Outlined.Campaign, "Finn bilen", busy = busyWith(Command.FIND_CAR)) { vm.send(Command.FIND_CAR) }
+            phase = phaseFor(Command.UNLOCK_CHARGER)) { cmd(Command.UNLOCK_CHARGER) }
+        QuickItem.FIND -> QuickSpec(Icons.Outlined.Campaign, "Finn bilen", phase = phaseFor(Command.FIND_CAR)) { vm.send(Command.FIND_CAR) }
         QuickItem.SENTRY -> QuickSpec(Icons.Outlined.Videocam, "Vaktmodus", active = s?.sentryMode == true,
-            busy = busyWith(Command.SENTRY_ON, Command.SENTRY_OFF)) { vm.send(if (s?.sentryMode == true) Command.SENTRY_OFF else Command.SENTRY_ON) }
+            phase = phaseFor(Command.SENTRY_ON, Command.SENTRY_OFF)) { vm.send(if (s?.sentryMode == true) Command.SENTRY_OFF else Command.SENTRY_ON) }
         QuickItem.PREHEAT -> QuickSpec(ImageVector.vectorResource(R.drawable.ic_battery_heat), "Forvarm batteri",
-            busy = busyWith(Command.BATTERY_PREHEAT_ON)) { vm.send(Command.BATTERY_PREHEAT_ON) }
+            phase = phaseFor(Command.BATTERY_PREHEAT_ON)) { vm.send(Command.BATTERY_PREHEAT_ON) }
         QuickItem.CHARGE -> {
             val charging = s?.isCharging == true
             QuickSpec(Icons.Outlined.BatteryChargingFull, if (charging) "Stopp lading" else "Start lading", active = charging,
-                busy = busyWith(Command.CHARGE_START, Command.CHARGE_STOP)) { vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START) }
+                phase = phaseFor(Command.CHARGE_START, Command.CHARGE_STOP)) { vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START) }
         }
         QuickItem.SUNSHADE -> {
             val open = (s?.sunshadePct ?: 0) > 0
             QuickSpec(Icons.Outlined.WbSunny, if (open) "Lukk solskjerm" else "Åpne solskjerm", active = s?.sunshadePct == 0,
-                busy = busyWith(Command.SUNSHADE_OPEN, Command.SUNSHADE_CLOSE),
+                phase = phaseFor(Command.SUNSHADE_OPEN, Command.SUNSHADE_CLOSE),
                 caption = when { s?.sunshadePct == null -> null; open -> "Åpen"; else -> "Lukket" },
             ) { vm.send(if (open) Command.SUNSHADE_CLOSE else Command.SUNSHADE_OPEN) }
         }
         QuickItem.WINDOWS -> {
             val open = s?.windowsOpen?.isNotEmpty() == true
             QuickSpec(ImageVector.vectorResource(R.drawable.ic_window), if (open) "Lukk vinduer" else "Åpne vinduer", active = open,
-                busy = busyWith(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE)) { cmd(if (open) Command.WINDOWS_CLOSE else Command.WINDOWS_OPEN) }
+                phase = phaseFor(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE)) { cmd(if (open) Command.WINDOWS_CLOSE else Command.WINDOWS_OPEN) }
         }
     }
 }
@@ -303,21 +302,16 @@ private fun ChargePanel(state: UiState, vm: CarViewModel) {
         Spacer(Modifier.weight(1f))
         if (s?.pluggedIn == true || s?.isCharging == true) {
             val charging = s.isCharging
-            val busy = state.busy == Command.CHARGE_START.label || state.busy == Command.CHARGE_STOP.label
-            val locked = state.busy != null && !busy
-            Box(
-                Modifier.padding(bottom = 12.dp).lockedLook(locked).clip(RoundedCornerShape(10.dp)).background(C.Card)
-                    .clickable(enabled = state.busy == null) { vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = C.Sub)
-                else Text(if (charging) "Stopp" else "Start", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = C.On)
+            val phase = state.phaseOf(Command.CHARGE_START, Command.CHARGE_STOP)
+            val locked = state.busy != null && phase == CmdPhase.Idle
+            CmdPill(if (charging) "Stopp" else "Start", phase, enabled = !locked, modifier = Modifier.padding(bottom = 12.dp).lockedLook(locked)) {
+                vm.send(if (charging) Command.CHARGE_STOP else Command.CHARGE_START)
             }
         }
     }
+    val limitPhase = state.phaseOf { it.startsWith("Ladegrense") }
     LimitBar(
-        soc = s?.soc ?: 0, limit = limit, charging = s?.isCharging == true,
+        soc = s?.soc ?: 0, limit = limit, charging = s?.isCharging == true, phase = limitPhase,
         onChange = { dragging = it },
         onCommit = { v ->
             dragging = null
@@ -326,7 +320,7 @@ private fun ChargePanel(state: UiState, vm: CarViewModel) {
     )
     Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Text(chargeLine(s) ?: "", fontSize = 13.sp, color = C.Sub, modifier = Modifier.weight(1f))
-        limit?.let { Text("Grense $it %", fontSize = 13.sp, color = if (dragging != null) C.On else C.Sub) }
+        limit?.let { Text("Grense $it %", fontSize = 13.sp, color = cmdColor(limitPhase, if (dragging != null) C.On else C.Sub)) }
     }
 }
 
@@ -362,7 +356,8 @@ private fun LiveSoc(s: CarStatus?, fetchedAt: Long?) {
 
 /** Charge bar. Drag sideways to set the charge limit (1 % steps); marks at 80 and 90 %. */
 @Composable
-private fun LimitBar(soc: Int, limit: Int?, charging: Boolean, onChange: (Int) -> Unit, onCommit: (Int) -> Unit) {
+private fun LimitBar(soc: Int, limit: Int?, charging: Boolean, phase: CmdPhase, onChange: (Int) -> Unit, onCommit: (Int) -> Unit) {
+    val handle = cmdTint(phase, Color.White)
     val haptic = LocalHapticFeedback.current
     val change by rememberUpdatedState(onChange)
     val commit by rememberUpdatedState(onCommit)
@@ -403,7 +398,7 @@ private fun LimitBar(soc: Int, limit: Int?, charging: Boolean, onChange: (Int) -
         if (limit != null && limit in 1..100) {
             val w = 4.dp.toPx(); val hh = 26.dp.toPx()
             val x = (size.width * limit / 100f - w / 2).coerceIn(0f, size.width - w)
-            drawRoundRect(Color.White, Offset(x, cy - hh / 2), Size(w, hh), CornerRadius(w / 2, w / 2))
+            drawRoundRect(handle, Offset(x, cy - hh / 2), Size(w, hh), CornerRadius(w / 2, w / 2))
         }
     }
 }

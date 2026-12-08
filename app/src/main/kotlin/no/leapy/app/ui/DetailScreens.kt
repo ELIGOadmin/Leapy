@@ -199,8 +199,8 @@ fun LocationScreen(state: UiState, onBack: () -> Unit) {
 @Composable
 fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBack: () -> Unit) {
     val s = state.status
-    val busy = state.busy
-    fun busyWith(vararg c: Command) = c.any { it.label == busy }
+    fun busyWith(vararg c: Command) = c.any { it.label == state.busy }
+    fun phaseFor(vararg c: Command) = state.phaseOf(*c)
     val tailgate = ImageVector.vectorResource(R.drawable.ic_tailgate)
     val window = ImageVector.vectorResource(R.drawable.ic_window)
     DetailPage("Sikkerhet", onBack) {
@@ -208,26 +208,27 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
         val locked = s?.locked != false
         TileRow {
             Tile(if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, "Lås", when (s?.locked) { true -> "Låst"; false -> "Åpen"; null -> null },
-                active = s?.locked == true, busy = busyWith(Command.LOCK, Command.UNLOCK), modifier = Modifier.weight(1f)) {
+                active = s?.locked == true, phase = phaseFor(Command.LOCK, Command.UNLOCK), modifier = Modifier.weight(1f)) {
                 if (locked) confirmer.confirm(Command.UNLOCK.label) { vm.send(Command.UNLOCK) } else vm.send(Command.LOCK)
             }
             Tile(Icons.Outlined.Videocam, "Vaktmodus", when (s?.sentryMode) { true -> "På"; false -> "Av"; null -> null },
-                active = s?.sentryMode == true, busy = busyWith(Command.SENTRY_ON, Command.SENTRY_OFF), modifier = Modifier.weight(1f)) {
+                active = s?.sentryMode == true, phase = phaseFor(Command.SENTRY_ON, Command.SENTRY_OFF), modifier = Modifier.weight(1f)) {
                 vm.send(if (s?.sentryMode == true) Command.SENTRY_OFF else Command.SENTRY_ON)
             }
         }
         val windowsOpen = s?.windowsOpen?.isNotEmpty() == true
         TileRow {
             Tile(window, "Vinduer", s?.let { if (windowsOpen) "Åpne" else "Lukket" }, active = windowsOpen,
-                busy = busyWith(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE), modifier = Modifier.weight(1f)) {
+                phase = phaseFor(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE), modifier = Modifier.weight(1f)) {
                 if (windowsOpen) vm.send(Command.WINDOWS_CLOSE) else confirmer.confirm(Command.WINDOWS_OPEN.label) { vm.send(Command.WINDOWS_OPEN) }
             }
             Tile(tailgate, "Bakluke", s?.let { if (it.tailgateOpen) "Åpen" else "Lukket" }, active = s?.tailgateOpen == true,
-                busy = busyWith(Command.TRUNK_OPEN, Command.TRUNK_CLOSE), modifier = Modifier.weight(1f)) {
+                phase = phaseFor(Command.TRUNK_OPEN, Command.TRUNK_CLOSE), modifier = Modifier.weight(1f)) {
                 if (s?.tailgateOpen == true) vm.send(Command.TRUNK_CLOSE) else confirmer.confirm(Command.TRUNK_OPEN.label) { vm.send(Command.TRUNK_OPEN) }
             }
         }
-        SunshadeCard(s?.sunshadeLevel, busy?.let { b -> b == Command.SUNSHADE_OPEN.label || b == Command.SUNSHADE_CLOSE.label || b.startsWith("Solskjerm til") } == true) { level ->
+        val isShade = { l: String -> l == Command.SUNSHADE_OPEN.label || l == Command.SUNSHADE_CLOSE.label || l.startsWith("Solskjerm til") }
+        SunshadeCard(s?.sunshadeLevel, state.phaseOf(isShade), state.busy?.let(isShade) == true) { level ->
             vm.send(Command.sunshade(level))
         }
         Spacer(Modifier.height(12.dp))
@@ -246,7 +247,7 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
  * is where you want it. Lifting the finger sends the command.
  */
 @Composable
-private fun SunshadeCard(level: Int?, busy: Boolean, onSet: (Int) -> Unit) {
+private fun SunshadeCard(level: Int?, phase: CmdPhase, busy: Boolean, onSet: (Int) -> Unit) {
     val locked = LocalCarBusy.current && !busy
     var target by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(busy, level) { if (!busy) target = null }
@@ -255,20 +256,20 @@ private fun SunshadeCard(level: Int?, busy: Boolean, onSet: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().lockedLook(locked).clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp), contentAlignment = Alignment.CenterStart) {
-                if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = C.Sub)
-                else Icon(Icons.Outlined.WbSunny, null, tint = if (level == 0) C.Accent else C.On, modifier = Modifier.size(28.dp))
+                Icon(Icons.Outlined.WbSunny, null, tint = cmdTint(phase, if (level == 0) C.Accent else C.On), modifier = Modifier.size(28.dp))
             }
             Spacer(Modifier.width(12.dp))
             Text("Solskjerm", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = C.On, modifier = Modifier.weight(1f))
             Text(
                 when {
+                    phase == CmdPhase.Sent -> "Sender …"
                     busy -> "Flytter …"
                     level == null -> "–"
                     level == 0 -> "Lukket"
                     level >= 10 -> "Helt åpen"
                     else -> "${level * 10} % åpen"
                 },
-                fontSize = 13.sp, color = if (level == 0 && !busy) C.Accent else C.Sub,
+                fontSize = 13.sp, color = cmdTint(phase, if (level == 0 && !busy) C.Accent else C.Sub),
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -296,9 +297,9 @@ private fun SunshadeCard(level: Int?, busy: Boolean, onSet: (Int) -> Unit) {
             onValueChangeFinished = { val l = shown.roundToInt(); if (l != level) onSet(l) else target = null },
             valueRange = 0f..10f, steps = 9, enabled = !busy && !locked && level != null,
             colors = SliderDefaults.colors(
-                thumbColor = C.On, activeTrackColor = C.Accent, inactiveTrackColor = C.CardHigh,
+                thumbColor = C.On, activeTrackColor = cmdTint(phase, C.Accent), inactiveTrackColor = C.CardHigh,
                 activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
-                disabledThumbColor = C.Sub, disabledActiveTrackColor = C.Faint, disabledInactiveTrackColor = C.CardHigh,
+                disabledThumbColor = C.Sub, disabledActiveTrackColor = cmdTint(phase, C.Faint), disabledInactiveTrackColor = C.CardHigh,
             ),
         )
         Row(Modifier.fillMaxWidth()) {
@@ -335,8 +336,8 @@ fun CarScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         SectionLabel("Batteri")
         val heat = ImageVector.vectorResource(R.drawable.ic_battery_heat)
         TileRow {
-            Tile(heat, "Forvarm batteri", "Start", busy = busy == Command.BATTERY_PREHEAT_ON.label, modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_ON) }
-            Tile(heat, "Forvarm batteri", "Stopp", busy = busy == Command.BATTERY_PREHEAT_OFF.label, modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_OFF) }
+            Tile(heat, "Forvarm batteri", "Start", phase = state.phaseOf(Command.BATTERY_PREHEAT_ON), modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_ON) }
+            Tile(heat, "Forvarm batteri", "Stopp", phase = state.phaseOf(Command.BATTERY_PREHEAT_OFF), modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_OFF) }
         }
         SectionLabel("Dekktrykk (bar)")
         val t = s?.tires
@@ -383,7 +384,7 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         BigButton("Lagre PIN", primary = false) { if (pin.length >= 4) { vm.updatePin(pin); pin = "" } }
 
         SectionLabel("Bluetooth-nøkkel")
-        ActionRow("Start nøkkelen i bilen på nytt", "Start", busy = state.busy == Command.BLE_KEY_RESTART.label) { vm.send(Command.BLE_KEY_RESTART) }
+        ActionRow("Start nøkkelen i bilen på nytt", "Start", phase = state.phaseOf(Command.BLE_KEY_RESTART)) { vm.send(Command.BLE_KEY_RESTART) }
 
         Spacer(Modifier.height(32.dp))
         BigButton("Logg ut", primary = false, onClick = vm::logout)

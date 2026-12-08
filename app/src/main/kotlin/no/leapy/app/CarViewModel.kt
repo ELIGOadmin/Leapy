@@ -29,8 +29,12 @@ data class UiState(
     val status: CarStatus? = null,
     val lastFetchMillis: Long? = null,
     val invitations: List<ShareInvitation> = emptyList(),
-    /** Label of the command being sent right now. */
+    /** Label of the command being sent right now (controls are locked, its icon is blue). */
     val busy: String? = null,
+    /** Label of the command the car just confirmed: its icon is green for a few seconds. */
+    val confirmed: String? = null,
+    /** Label of the command that just failed: its icon is red for a few seconds. */
+    val failed: String? = null,
     val message: String? = null,
     val error: String? = null,
     val climateTemp: Int = 21,
@@ -226,10 +230,13 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         val cl = client ?: return
         val vin = _state.value.vehicle?.vin ?: return
         if (_state.value.busy != null) return
-        _state.update { it.copy(busy = label, error = null, message = null) }
+        clearFeedback?.cancel()
+        _state.update { it.copy(busy = label, confirmed = null, failed = null, error = null, message = null) }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { action(cl, vin) }
+                // The car answered: the icon turns green.
+                _state.update { it.copy(confirmed = label) }
                 // The car accepted it: show the new state right away.
                 if (expect != null) {
                     synchronized(expected) { expected += Expected(expect, System.currentTimeMillis() + 5 * 60_000) }
@@ -248,9 +255,22 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 _state.update { it.copy(busy = null) }
+                fadeFeedback()
             } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = friendly(e)) }
+                _state.update { it.copy(busy = null, confirmed = null, failed = label, error = friendly(e)) }
+                fadeFeedback()
             }
+        }
+    }
+
+    private var clearFeedback: kotlinx.coroutines.Job? = null
+
+    /** Green (or red) stays a moment after the command is done, then the icon goes back to normal. */
+    private fun fadeFeedback() {
+        clearFeedback?.cancel()
+        clearFeedback = viewModelScope.launch {
+            delay(2500)
+            _state.update { it.copy(confirmed = null, failed = null) }
         }
     }
 

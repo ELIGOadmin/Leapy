@@ -1,6 +1,11 @@
 package no.leapy.app.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -26,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -45,6 +49,58 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import no.leapy.app.UiState
+import no.leapy.core.Command
+
+/**
+ * Where a control's command is: [Sent] = on its way to the car (blue), [Confirmed] = the car answered
+ * (green for a few seconds), [Failed] = it did not work (red for a few seconds).
+ */
+enum class CmdPhase { Idle, Sent, Confirmed, Failed }
+
+/** Phase of the command with one of these labels. */
+fun UiState.phaseOf(vararg labels: String): CmdPhase = phaseOf { it in labels }
+
+fun UiState.phaseOf(vararg cmds: Command): CmdPhase = phaseOf { l -> cmds.any { it.label == l } }
+
+fun UiState.phaseOf(match: (String) -> Boolean): CmdPhase = when {
+    failed?.let(match) == true -> CmdPhase.Failed
+    confirmed?.let(match) == true -> CmdPhase.Confirmed
+    busy?.let(match) == true -> CmdPhase.Sent
+    else -> CmdPhase.Idle
+}
+
+/** The colour a control takes for its command phase, or [idle] when nothing is going on. */
+fun cmdColor(phase: CmdPhase, idle: Color): Color = when (phase) {
+    CmdPhase.Sent -> C.Sent
+    CmdPhase.Confirmed -> C.Accent
+    CmdPhase.Failed -> C.Danger
+    CmdPhase.Idle -> idle
+}
+
+/** Animated [cmdColor], with a gentle pulse while the car has not answered yet. */
+@Composable
+fun cmdTint(phase: CmdPhase, idle: Color): Color {
+    val c by animateColorAsState(cmdColor(phase, idle), label = "cmdTint")
+    if (phase != CmdPhase.Sent) return c
+    val pulse by rememberInfiniteTransition(label = "pulse")
+        .animateFloat(1f, 0.45f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "pulseAlpha")
+    return c.copy(alpha = pulse)
+}
+
+/** Text/icon colour on top of a filled [cmdColor] background. */
+fun onCmd(phase: CmdPhase, idle: Color): Color = when (phase) {
+    CmdPhase.Idle -> idle
+    CmdPhase.Sent -> Color.White
+    else -> C.Bg
+}
+
+/** Soft background behind an icon while its command runs or has just finished. */
+@Composable
+fun cmdBackground(phase: CmdPhase, idle: Color = Color.Transparent): Color {
+    val c by animateColorAsState(if (phase == CmdPhase.Idle) idle else cmdColor(phase, idle).copy(alpha = 0.16f), label = "cmdBg")
+    return c
+}
 
 /** True while a command is on its way to the car: every other control is locked and dimmed. */
 val LocalCarBusy = compositionLocalOf { false }
@@ -70,32 +126,36 @@ fun DetailPage(title: String, onBack: () -> Unit, content: @Composable ColumnSco
 }
 
 /**
- * Round quick action (Tesla style). Shows a spinner while the car is working on it.
- * [caption] is a short state text under the icon; [onLongClick] starts editing the row.
+ * Round quick action (Tesla style). The icon turns blue while the command is on its way, green when
+ * the car has answered (red if it failed). [caption] is a short state text under the icon;
+ * [onLongClick] starts editing the row.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuickAction(
     icon: ImageVector, description: String, active: Boolean = false, busy: Boolean = false,
-    caption: String? = null, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+    caption: String? = null, enabled: Boolean = true, onLongClick: (() -> Unit)? = null,
+    phase: CmdPhase = if (busy) CmdPhase.Sent else CmdPhase.Idle, onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val tint by animateColorAsState(if (active) C.Accent else C.On, label = "tint")
-    val locked = LocalCarBusy.current && !busy
+    val idle by animateColorAsState(if (active) C.Accent else C.On, label = "tint")
+    val tint = cmdTint(phase, idle)
+    val running = phase == CmdPhase.Sent
+    val locked = LocalCarBusy.current && phase == CmdPhase.Idle
     Column(Modifier.lockedLook(locked), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(56.dp).clip(CircleShape).combinedClickable(
-                enabled = enabled && !busy && !locked,
+            Modifier.size(56.dp).clip(CircleShape).background(cmdBackground(phase)).combinedClickable(
+                enabled = enabled && !running && !locked,
                 onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
             ),
             contentAlignment = Alignment.Center,
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = C.Sub)
-            else Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp))
+            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp))
         }
         Text(
-            caption ?: "", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (active) C.Accent else C.On.copy(alpha = 0.85f),
+            caption ?: "", fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
+            color = cmdColor(phase, if (active) C.Accent else C.On.copy(alpha = 0.85f)),
             maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(64.dp).height(17.dp),
         )
     }
@@ -123,18 +183,24 @@ fun NavRow(icon: ImageVector, title: String, value: String?, onClick: () -> Unit
 
 /** Row with a label and a switch. [on] = null means the car does not report the state. */
 @Composable
-fun SwitchRow(label: String, on: Boolean?, busy: Boolean = false, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    label: String, on: Boolean?, busy: Boolean = false,
+    phase: CmdPhase = if (busy) CmdPhase.Sent else CmdPhase.Idle, onChange: (Boolean) -> Unit,
+) {
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
-        val locked = LocalCarBusy.current && !busy
+        val locked = LocalCarBusy.current && phase == CmdPhase.Idle
+        val running = phase == CmdPhase.Sent
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).lockedLook(locked), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 16.sp, color = C.On, modifier = Modifier.weight(1f))
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = C.Sub)
-            else Switch(
-                checked = on == true, onCheckedChange = onChange, enabled = !locked,
+            Text(label, fontSize = 16.sp, color = cmdColor(phase, C.On), modifier = Modifier.weight(1f))
+            val track = cmdTint(phase, C.Accent)
+            val offTrack = cmdTint(phase, C.CardHigh)
+            Switch(
+                checked = on == true, onCheckedChange = { if (!running) onChange(it) }, enabled = !locked,
                 colors = SwitchDefaults.colors(
-                    checkedTrackColor = C.Accent, checkedThumbColor = Color.White,
-                    uncheckedTrackColor = C.CardHigh, uncheckedThumbColor = Color(0xFF9AA1AD), uncheckedBorderColor = Color.Transparent,
+                    checkedTrackColor = track, checkedThumbColor = Color.White,
+                    uncheckedTrackColor = offTrack, uncheckedThumbColor = if (phase == CmdPhase.Idle) Color(0xFF9AA1AD) else Color.White,
+                    uncheckedBorderColor = Color.Transparent,
                 ),
             )
         }
@@ -143,21 +209,30 @@ fun SwitchRow(label: String, on: Boolean?, busy: Boolean = false, onChange: (Boo
 
 /** Row with a label and a small action button, for commands whose state the car does not report. */
 @Composable
-fun ActionRow(label: String, action: String, busy: Boolean = false, onClick: () -> Unit) {
+fun ActionRow(
+    label: String, action: String, busy: Boolean = false,
+    phase: CmdPhase = if (busy) CmdPhase.Sent else CmdPhase.Idle, onClick: () -> Unit,
+) {
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
-        val locked = LocalCarBusy.current && !busy
+        val locked = LocalCarBusy.current && phase == CmdPhase.Idle
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).lockedLook(locked), verticalAlignment = Alignment.CenterVertically) {
             Text(label, fontSize = 16.sp, color = C.On, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(C.CardHigh).clickable(enabled = !busy && !locked, onClick = onClick)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = C.Sub)
-                else Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = C.On)
-            }
+            CmdPill(action, phase, enabled = !locked, onClick = onClick)
         }
+    }
+}
+
+/** Small button for a car command: blue while sent, green when the car has answered. */
+@Composable
+fun CmdPill(text: String, phase: CmdPhase, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(10.dp)).background(cmdTint(phase, C.CardHigh))
+            .clickable(enabled = enabled && phase != CmdPhase.Sent, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = onCmd(phase, C.On))
     }
 }
 
@@ -193,17 +268,20 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, enabled: Boolean
     }
 }
 
-/** Full-width button. Primary is light on dark, secondary is a dark card. */
+/** Full-width button. Primary is light on dark, secondary is a dark card. A car command shows blue/green like the icons. */
 @Composable
-fun BigButton(text: String, primary: Boolean = true, busy: Boolean = false, carCommand: Boolean = false, onClick: () -> Unit) {
-    val locked = carCommand && LocalCarBusy.current && !busy
+fun BigButton(
+    text: String, primary: Boolean = true, busy: Boolean = false, carCommand: Boolean = false,
+    phase: CmdPhase = if (busy) CmdPhase.Sent else CmdPhase.Idle, onClick: () -> Unit,
+) {
+    val locked = carCommand && LocalCarBusy.current && phase == CmdPhase.Idle
+    val idleBg = if (primary) C.On else C.Card
     Box(
-        Modifier.fillMaxWidth().height(52.dp).lockedLook(locked).clip(RoundedCornerShape(14.dp)).background(if (primary) C.On else C.Card)
-            .clickable(enabled = !busy && !locked, onClick = onClick),
+        Modifier.fillMaxWidth().height(52.dp).lockedLook(locked).clip(RoundedCornerShape(14.dp)).background(cmdTint(phase, idleBg))
+            .clickable(enabled = phase != CmdPhase.Sent && !locked, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = if (primary) C.Bg else C.Sub)
-        else Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (primary) C.Bg else C.On)
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = onCmd(phase, if (primary) C.Bg else C.On))
     }
 }
 
@@ -230,21 +308,25 @@ fun ago(millis: Long?): String {
 
 fun hm(minutes: Int) = if (minutes >= 60) "${minutes / 60} t ${minutes % 60} m" else "$minutes min"
 
-/** Square-ish control tile: icon on top, label and state below. */
+/** Square-ish control tile: icon on top, label and state below. Blue while sent, green when the car has answered. */
 @Composable
-fun Tile(icon: ImageVector, label: String, value: String?, active: Boolean = false, busy: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val locked = LocalCarBusy.current && !busy
+fun Tile(
+    icon: ImageVector, label: String, value: String?, active: Boolean = false, busy: Boolean = false, modifier: Modifier = Modifier,
+    phase: CmdPhase = if (busy) CmdPhase.Sent else CmdPhase.Idle, onClick: () -> Unit,
+) {
+    val locked = LocalCarBusy.current && phase == CmdPhase.Idle
+    val idle by animateColorAsState(if (active) C.Accent else C.On, label = "tileTint")
     Column(
-        modifier.lockedLook(locked).clip(RoundedCornerShape(18.dp)).background(C.Card).clickable(enabled = !busy && !locked, onClick = onClick).padding(16.dp),
+        modifier.lockedLook(locked).clip(RoundedCornerShape(18.dp)).background(C.Card).background(cmdBackground(phase))
+            .clickable(enabled = phase != CmdPhase.Sent && !locked, onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.CenterStart) {
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = C.Sub)
-            else Icon(icon, contentDescription = null, tint = if (active) C.Accent else C.On, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, tint = cmdTint(phase, idle), modifier = Modifier.size(28.dp))
         }
         Column {
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = C.On, maxLines = 1)
-            Text(value ?: " ", fontSize = 13.sp, color = if (active) C.Accent else C.Sub, maxLines = 1)
+            Text(value ?: " ", fontSize = 13.sp, color = cmdColor(phase, if (active) C.Accent else C.Sub), maxLines = 1)
         }
     }
 }
