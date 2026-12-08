@@ -1,6 +1,9 @@
 package no.leapy.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -24,9 +27,24 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     override fun onResume() {
         super.onResume()
-        vm.refresh(silent = true)
+        // Door alerts need notification permission (Android 13+). Ask once, after login.
+        if (Build.VERSION.SDK_INT >= 33 && vm.state.value.loggedIn && DoorAlerts.enabled(this) &&
+            !DoorAlerts.canNotify(this) && DoorAlerts.firstPermissionAsk(this)
+        ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.startLive()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.stopLive()
     }
 
     /**
