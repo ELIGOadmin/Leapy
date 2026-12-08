@@ -1,6 +1,21 @@
 package no.leapy.app.ui
 
 import android.content.Intent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlin.math.roundToInt
 import android.location.Geocoder
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -212,22 +227,86 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
                 if (s?.tailgateOpen == true) vm.send(Command.TRUNK_CLOSE) else confirmer.confirm(Command.TRUNK_OPEN.label) { vm.send(Command.TRUNK_OPEN) }
             }
         }
-        val shadeOpen = (s?.sunshadePct ?: 0) > 0
-        TileRow {
-            Tile(Icons.Outlined.WbSunny, "Solskjerm",
-                when { busyWith(Command.SUNSHADE_OPEN) -> "Åpner …"; busyWith(Command.SUNSHADE_CLOSE) -> "Lukker …"
-                       s?.sunshadePct == null -> null; shadeOpen -> "Åpen"; else -> "Lukket" },
-                active = s?.sunshadePct == 0, busy = busyWith(Command.SUNSHADE_OPEN, Command.SUNSHADE_CLOSE), modifier = Modifier.weight(1f)) {
-                vm.send(if (shadeOpen) Command.SUNSHADE_CLOSE else Command.SUNSHADE_OPEN)
-            }
-            Spacer(Modifier.weight(1f))
+        SunshadeCard(s?.sunshadeLevel, busy?.let { b -> b == Command.SUNSHADE_OPEN.label || b == Command.SUNSHADE_CLOSE.label || b.startsWith("Solskjerm til") } == true) { level ->
+            vm.send(Command.sunshade(level))
         }
+        Spacer(Modifier.height(12.dp))
 
         SectionLabel("Status")
         StatusLine(Icons.Outlined.SensorDoor, "Dører", s?.doorsOpen?.let { if (it.isEmpty()) "Lukket" else it.joinToString() })
         StatusLine(window, "Vinduer", s?.windowsOpen?.let { if (it.isEmpty()) "Lukket" else it.joinToString() })
         StatusLine(tailgate, "Bakluke", s?.let { if (it.tailgateOpen) "Åpen" else "Lukket" })
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+/**
+ * Sunshade position as a picture of the glass roof (the shade slides in from the front)
+ * plus a slider in steps of 10 %. The picture shows what the car last reported; the slider
+ * is where you want it. Lifting the finger sends the command.
+ */
+@Composable
+private fun SunshadeCard(level: Int?, busy: Boolean, onSet: (Int) -> Unit) {
+    val locked = LocalCarBusy.current && !busy
+    var target by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(busy, level) { if (!busy) target = null }
+    val shown = target ?: (level ?: 0).toFloat()
+    val anim by animateFloatAsState((level ?: 0) / 10f, tween(900), label = "shade")
+    Column(Modifier.fillMaxWidth().lockedLook(locked).clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.CenterStart) {
+                if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = C.Sub)
+                else Icon(Icons.Outlined.WbSunny, null, tint = if (level == 0) C.Accent else C.On, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("Solskjerm", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = C.On, modifier = Modifier.weight(1f))
+            Text(
+                when {
+                    busy -> "Flytter …"
+                    level == null -> "–"
+                    level == 0 -> "Lukket"
+                    level >= 10 -> "Helt åpen"
+                    else -> "${level * 10} % åpen"
+                },
+                fontSize = 13.sp, color = if (level == 0 && !busy) C.Accent else C.Sub,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        // The glass roof seen from above, front to the left. Open part shows sky, closed part the pleated shade.
+        Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+            val r = CornerRadius(14.dp.toPx())
+            val openW = size.width * anim
+            drawRoundRect(C.CardHigh, cornerRadius = r)
+            clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), r)) }) {
+                drawRect(Brush.horizontalGradient(listOf(Color(0xFF2B4A6F), Color(0xFF4F86B8))), size = Size(openW, size.height))
+                val step = 7.dp.toPx()
+                var x = openW + step / 2
+                while (x < size.width) {
+                    drawLine(C.Line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+                    x += step
+                }
+                if (anim > 0f && anim < 1f) drawLine(C.Sub, Offset(openW, 0f), Offset(openW, size.height), strokeWidth = 3.dp.toPx())
+            }
+            drawRoundRect(C.Line, cornerRadius = r, style = Stroke(1.dp.toPx()))
+        }
+        Spacer(Modifier.height(6.dp))
+        Slider(
+            value = shown,
+            onValueChange = { target = it },
+            onValueChangeFinished = { val l = shown.roundToInt(); if (l != level) onSet(l) else target = null },
+            valueRange = 0f..10f, steps = 9, enabled = !busy && !locked && level != null,
+            colors = SliderDefaults.colors(
+                thumbColor = C.On, activeTrackColor = C.Accent, inactiveTrackColor = C.CardHigh,
+                activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
+                disabledThumbColor = C.Sub, disabledActiveTrackColor = C.Faint, disabledInactiveTrackColor = C.CardHigh,
+            ),
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text("Lukket", fontSize = 12.sp, color = C.Faint, modifier = Modifier.weight(1f))
+            if (target != null) Text("${shown.roundToInt() * 10} %", fontSize = 12.sp, color = C.On)
+            Spacer(Modifier.weight(1f))
+            Text("Åpen", fontSize = 12.sp, color = C.Faint)
+        }
     }
 }
 

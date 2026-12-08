@@ -100,6 +100,9 @@ data class CarStatus(
     val tires: Tires,
     val collectedAtMillis: Long?,
 ) {
+    /** Sunshade position 0 (closed) to 10 (fully open), as the remote command takes it. */
+    val sunshadeLevel: Int? get() = sunshadePct?.let { if (it > 10) ((it + 5) / 10).coerceAtMost(10) else it.coerceAtLeast(0) }
+
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING
 
     companion object {

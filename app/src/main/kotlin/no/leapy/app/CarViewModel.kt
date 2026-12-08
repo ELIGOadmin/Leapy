@@ -168,7 +168,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun send(cmd: Command) = run(cmd.label, expectedAfter(cmd)) { cl, vin -> cl.send(vin, cmd) }
+    fun send(cmd: Command) = run(cmd.label, expectedAfter(cmd), Command.sunshadeTarget(cmd)) { cl, vin -> cl.send(vin, cmd) }
 
     fun startClimate(mode: Command.Companion.ClimateMode, temp: Int, fan: Int) {
         store.lastClimateTemp = temp
@@ -222,7 +222,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         else -> null
     }
 
-    private fun run(label: String, expect: ((CarStatus) -> CarStatus)? = null, action: (LeapmotorClient, String) -> Unit) {
+    private fun run(label: String, expect: ((CarStatus) -> CarStatus)? = null, sunshadeTarget: Int? = null, action: (LeapmotorClient, String) -> Unit) {
         val cl = client ?: return
         val vin = _state.value.vehicle?.vin ?: return
         if (_state.value.busy != null) return
@@ -239,11 +239,10 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 delay(3000)
                 runCatching { fetchStatus(cl) }
                 // The sunshade takes a while to move: keep the spinner until the car reports it has stopped there.
-                if (label == Command.SUNSHADE_OPEN.label || label == Command.SUNSHADE_CLOSE.label) {
-                    val wantOpen = label == Command.SUNSHADE_OPEN.label
-                    repeat(8) {
-                        val pct = _state.value.status?.sunshadePct
-                        if (pct != null && (pct > 0) == wantOpen) return@repeat
+                if (sunshadeTarget != null) {
+                    for (i in 0 until 10) {
+                        val level = _state.value.status?.sunshadeLevel
+                        if (level != null && kotlin.math.abs(level - sunshadeTarget) <= 1 && (level == 0) == (sunshadeTarget == 0)) break
                         delay(2500)
                         runCatching { fetchStatus(cl) }
                     }

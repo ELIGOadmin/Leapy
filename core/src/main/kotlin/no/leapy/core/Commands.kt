@@ -18,6 +18,18 @@ data class Command(val label: String, val cmdId: String, val content: String, va
         val WINDOWS_CLOSE = Command("Lukk vinduer", "230", value("0"))
         val SUNSHADE_OPEN = Command("Åpne solskjerm", "240", value("10"))
         val SUNSHADE_CLOSE = Command("Lukk solskjerm", "240", value("0"))
+
+        /** Moves the sunshade to [level]: 0 = closed, 10 = fully open (steps of 10 %). */
+        fun sunshade(level: Int): Command = when (val l = level.coerceIn(0, 10)) {
+            0 -> SUNSHADE_CLOSE
+            10 -> SUNSHADE_OPEN
+            else -> Command("Solskjerm til ${l * 10} %", "240", value(l.toString()))
+        }
+
+        /** The sunshade level a cmdId-240 command asks for, or null for other commands. */
+        fun sunshadeTarget(cmd: Command): Int? =
+            if (cmd.cmdId != "240") null else Regex("\"value\":\"(\\d+)\"").find(cmd.content)?.groupValues?.get(1)?.toIntOrNull()
+
         val BATTERY_PREHEAT_ON = Command("Forvarm batteri", "160", value("ptcon"))
         val BATTERY_PREHEAT_OFF = Command("Stopp batteriforvarming", "160", value("ptcoff"))
         val CHARGE_START = Command("Start lading", "193", value("start"))

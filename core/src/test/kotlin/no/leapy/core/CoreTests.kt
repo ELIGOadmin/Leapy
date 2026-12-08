@@ -68,6 +68,17 @@ class CommandTest {
     }
 }
 
+class SunshadeTest {
+    @Test fun buildsPositionCommands() {
+        assertEquals(Command.SUNSHADE_CLOSE, Command.sunshade(0))
+        assertEquals(Command.SUNSHADE_OPEN, Command.sunshade(12))
+        val half = Command.sunshade(5)
+        assertEquals("240", half.cmdId); assertEquals("""{"value":"5"}""", half.content)
+        assertEquals(5, Command.sunshadeTarget(half)); assertEquals(10, Command.sunshadeTarget(Command.SUNSHADE_OPEN))
+        assertEquals(null, Command.sunshadeTarget(Command.LOCK))
+    }
+}
+
 class StatusTest {
     @Test fun parsesC10Signals() {
         val json = parseJson("""{"signal":{"47":1,"1204":65,"1178":-20.0,"1177":400.0,"1149":1,"3260":312,"1319":0,"1318":3030,
@@ -82,5 +93,10 @@ class StatusTest {
         assertEquals(true, s.tires.allOk); assertEquals(1700000000000L, s.collectedAtMillis)
         assertTrue(s.doorsOpen.isEmpty())
         assertEquals(65.0, s.preciseSoc); assertEquals(false, s.tailgateOpen); assertEquals(false, s.driving)
+    }
+
+    @Test fun sunshadeLevel() {
+        fun lvl(v: Int) = CarStatus.parse(parseJson("""{"sunShade":$v,"signal":{}}""").obj as JsonObject).sunshadeLevel
+        assertEquals(0, lvl(0)); assertEquals(6, lvl(6)); assertEquals(10, lvl(10)); assertEquals(6, lvl(60))
     }
 }
