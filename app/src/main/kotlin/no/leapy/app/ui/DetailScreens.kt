@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.SensorDoor
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -84,40 +83,59 @@ fun ClimateScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
             RoundIcon(Icons.Outlined.ChevronRight, "Varmere") { temp = (temp + 1).coerceAtMost(32) }
         }
 
+        // Which control sent the latest command, so only that one turns blue and then green
+        // (several controls share a command, e.g. "Klima av" or "Setevarme").
+        var origin by remember { mutableStateOf<String?>(null) }
+        fun phase(id: String, match: (String) -> Boolean) = if (origin == id) state.phaseOf(match) else CmdPhase.Idle
+        fun send(id: String, cmd: Command) { origin = id; vm.send(cmd) }
+
         // One big on/off button
         val on = s?.acOn == true
+        val powerPhase = phase("power") { it.startsWith("Klima") }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(76.dp).lockedLook(busy != null && busy?.startsWith("Klima") != true).clip(CircleShape).background(if (on) C.Accent else C.CardHigh)
+                Modifier.size(76.dp).lockedLook(busy != null && powerPhase == CmdPhase.Idle).clip(CircleShape)
+                    .background(cmdTint(powerPhase, if (on) C.Accent else C.CardHigh))
                     .clickable(enabled = busy == null) {
+                        origin = "power"
                         if (on && temp == state.climateTemp) vm.send(Command.AC_OFF)
                         else vm.startClimate(defaultMode(s?.interiorTemp, temp), temp, 4)
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (busy?.startsWith("Klima") == true) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp, color = if (on) C.Bg else C.Sub)
-                else Icon(Icons.Outlined.PowerSettingsNew, if (on) "Slå av" else "Slå på", tint = if (on) C.Bg else C.On, modifier = Modifier.size(34.dp))
+                Icon(Icons.Outlined.PowerSettingsNew, if (on) "Slå av" else "Slå på", tint = onCmd(powerPhase, if (on) C.Bg else C.On), modifier = Modifier.size(34.dp))
             }
         }
         if (on && temp != state.climateTemp) Text("Trykk for å bytte til $temp°", color = C.Sub, fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
 
         // Seats and wheel: tap cycles the level
+        val seat: (String) -> Boolean = { it == "Setevarme" }
+        val wheel: (String) -> Boolean = { it == Command.STEERING_HEAT_ON.label || it == Command.STEERING_HEAT_OFF.label }
         Row(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Fører", s?.driverSeatHeat ?: 0, 3, Modifier.weight(1f)) { vm.send(Command.seatHeat(1, it)) }
-            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Passasjer", s?.passengerSeatHeat ?: 0, 3, Modifier.weight(1f)) { vm.send(Command.seatHeat(2, it)) }
-            HeatTile(ImageVector.vectorResource(R.drawable.ic_steering_heat), "Ratt", if (s?.steeringWheelHeat == true) 1 else 0, 1, Modifier.weight(1f)) {
-                vm.send(if (it > 0) Command.STEERING_HEAT_ON else Command.STEERING_HEAT_OFF)
+            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Fører", s?.driverSeatHeat ?: 0, 3, phase("driver", seat), Modifier.weight(1f)) {
+                send("driver", Command.seatHeat(1, it))
+            }
+            HeatTile(Icons.Outlined.AirlineSeatReclineNormal, "Passasjer", s?.passengerSeatHeat ?: 0, 3, phase("passenger", seat), Modifier.weight(1f)) {
+                send("passenger", Command.seatHeat(2, it))
+            }
+            HeatTile(ImageVector.vectorResource(R.drawable.ic_steering_heat), "Ratt", if (s?.steeringWheelHeat == true) 1 else 0, 1, phase("wheel", wheel), Modifier.weight(1f)) {
+                send("wheel", if (it > 0) Command.STEERING_HEAT_ON else Command.STEERING_HEAT_OFF)
             }
         }
 
         Spacer(Modifier.height(20.dp))
-        SwitchRow("Avising", s?.defrostOn, busy = busy == Command.DEFROST.label) { vm.send(if (it) Command.DEFROST else Command.AC_OFF) }
-        SwitchRow("Hurtigvarme", s?.rapidHeatOn, busy = busy == Command.QUICK_HEAT.label) { vm.send(if (it) Command.QUICK_HEAT else Command.AC_OFF) }
-        SwitchRow("Speilvarme", s?.mirrorHeatOn, busy = busy == Command.MIRROR_HEAT_ON.label || busy == Command.MIRROR_HEAT_OFF.label) {
-            vm.send(if (it) Command.MIRROR_HEAT_ON else Command.MIRROR_HEAT_OFF)
+        val acOff = Command.AC_OFF.label
+        SwitchRow("Avising", s?.defrostOn, phase = phase("defrost") { it == Command.DEFROST.label || it == acOff }) {
+            send("defrost", if (it) Command.DEFROST else Command.AC_OFF)
         }
-        ActionRow("Hurtigkjøling", "Start", busy = busy == Command.QUICK_COOL.label) { vm.send(Command.QUICK_COOL) }
+        SwitchRow("Hurtigvarme", s?.rapidHeatOn, phase = phase("rapid") { it == Command.QUICK_HEAT.label || it == acOff }) {
+            send("rapid", if (it) Command.QUICK_HEAT else Command.AC_OFF)
+        }
+        SwitchRow("Speilvarme", s?.mirrorHeatOn, phase = phase("mirror") { it == Command.MIRROR_HEAT_ON.label || it == Command.MIRROR_HEAT_OFF.label }) {
+            send("mirror", if (it) Command.MIRROR_HEAT_ON else Command.MIRROR_HEAT_OFF)
+        }
+        ActionRow("Hurtigkjøling", "Start", phase = phase("cool") { it == Command.QUICK_COOL.label }) { send("cool", Command.QUICK_COOL) }
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -135,7 +153,7 @@ private fun RoundIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
  * level 3 without waiting for the car between each tap.
  */
 @Composable
-private fun HeatTile(icon: ImageVector, label: String, level: Int, max: Int, modifier: Modifier, onSet: (Int) -> Unit) {
+private fun HeatTile(icon: ImageVector, label: String, level: Int, max: Int, cmdPhase: CmdPhase, modifier: Modifier, onSet: (Int) -> Unit) {
     val locked = LocalCarBusy.current
     // Level picked by taps that have not been sent yet; null when nothing is waiting.
     var pending by remember { mutableStateOf<Int?>(null) }
@@ -161,16 +179,18 @@ private fun HeatTile(icon: ImageVector, label: String, level: Int, max: Int, mod
     }
     val shown = pending ?: sent ?: level
     val on = shown > 0
+    // Blue from the first tap (taps waiting to be sent count as sent), green when the car has answered.
+    val phase = if (pending != null && cmdPhase != CmdPhase.Sent) CmdPhase.Sent else cmdPhase
     Column(
-        modifier.lockedLook(locked && pending == null).clip(RoundedCornerShape(18.dp)).background(C.Card)
+        modifier.lockedLook(locked && pending == null && phase == CmdPhase.Idle).clip(RoundedCornerShape(18.dp)).background(C.Card).background(cmdBackground(phase))
             .clickable(enabled = !locked || pending != null) {
                 pending = if (shown >= max) 0 else shown + 1
                 taps++
             }.padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, label, tint = if (on) C.Heat else C.Sub, modifier = Modifier.size(26.dp))
-        Text(label, fontSize = 13.sp, color = if (on) C.On else C.Sub)
+        Icon(icon, label, tint = cmdTint(phase, if (on) C.Heat else C.Sub), modifier = Modifier.size(26.dp))
+        Text(label, fontSize = 13.sp, color = cmdColor(phase, if (on) C.On else C.Sub))
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(max) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (i < shown) C.Heat else C.CardHigh)) }
         }
