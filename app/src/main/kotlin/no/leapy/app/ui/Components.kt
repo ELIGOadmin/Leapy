@@ -5,6 +5,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -326,20 +328,30 @@ private val windStreaks: List<Path> = listOf(
     Path().apply { moveTo(2f, 15f); lineTo(11.5f, 15f); arcTo(Rect(9.5f, 15f, 13.5f, 19f), -90f, 270f, false) },
 )
 
+private val windLengths: List<Float> = windStreaks.map { PathMeasure().apply { setPath(it, false) }.length }
+
 /**
  * The wind icon, blowing: gaps travel along each streak in the direction of the wind and roll
- * round the curls at the ends. All three streaks move in step.
+ * round the curls at the ends. Each streak's gap runs its whole length in one cycle, so shorter streaks move slower
+ * and all three start and finish together.
  */
 @Composable
 fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "wind")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "p")
+    // 1.2 s gust, then the icon rests whole for 1 s before the next one.
+    val p by t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(keyframes { durationMillis = 2200; 0f at 0 using LinearEasing; 1f at 1200; 1f at 2200 }),
+        label = "p",
+    )
     Canvas(modifier) {
         val unit = size.minDimension / 24f
         scale(unit, unit, pivot = Offset.Zero) {
-            windStreaks.forEach { path ->
-                val phase = 22f * (1f - p)
-                drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), phase)))
+            windStreaks.forEachIndexed { i, path ->
+                val len = windLengths[i]
+                // The whole streak, then a gap: the gap enters at the start and leaves past the curl.
+                val dash = PathEffect.dashPathEffect(floatArrayOf(len, len * 0.36f), len * 1.36f * (1f - p))
+                drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = dash))
             }
         }
     }
