@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -128,18 +129,50 @@ private fun RoundIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Tap to step the level (off → 1 → 2 → 3 → off). Taps are counted on the phone first, and one
+ * command with the chosen level is sent once the taps have stopped, so three quick taps give
+ * level 3 without waiting for the car between each tap.
+ */
 @Composable
 private fun HeatTile(icon: ImageVector, label: String, level: Int, max: Int, modifier: Modifier, onSet: (Int) -> Unit) {
-    val on = level > 0
+    val locked = LocalCarBusy.current
+    // Level picked by taps that have not been sent yet; null when nothing is waiting.
+    var pending by remember { mutableStateOf<Int?>(null) }
+    var taps by remember { mutableIntStateOf(0) }
+    // Level that was sent and is waiting for the car's answer, so the dots do not jump back meanwhile.
+    var sent by remember { mutableStateOf<Int?>(null) }
+    val lockedNow by rememberUpdatedState(locked)
+    val levelNow by rememberUpdatedState(level)
+    LaunchedEffect(taps) {
+        if (taps == 0) return@LaunchedEffect
+        delay(1200)
+        // Another command (e.g. the other seat) may still be running: send ours right after it.
+        while (lockedNow) delay(300)
+        val want = pending
+        if (want != null && want != levelNow) { sent = want; onSet(want) }
+        pending = null
+    }
+    LaunchedEffect(sent) {
+        if (sent == null) return@LaunchedEffect
+        delay(1000)
+        while (lockedNow) delay(300)
+        sent = null
+    }
+    val shown = pending ?: sent ?: level
+    val on = shown > 0
     Column(
-        modifier.lockedLook(LocalCarBusy.current).clip(RoundedCornerShape(18.dp)).background(C.Card)
-            .clickable(enabled = !LocalCarBusy.current) { onSet(if (level >= max) 0 else level + 1) }.padding(vertical = 14.dp),
+        modifier.lockedLook(locked && pending == null).clip(RoundedCornerShape(18.dp)).background(C.Card)
+            .clickable(enabled = !locked || pending != null) {
+                pending = if (shown >= max) 0 else shown + 1
+                taps++
+            }.padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, label, tint = if (on) C.Heat else C.Sub, modifier = Modifier.size(26.dp))
         Text(label, fontSize = 13.sp, color = if (on) C.On else C.Sub)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            repeat(max) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (i < level) C.Heat else C.CardHigh)) }
+            repeat(max) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (i < shown) C.Heat else C.CardHigh)) }
         }
     }
 }
