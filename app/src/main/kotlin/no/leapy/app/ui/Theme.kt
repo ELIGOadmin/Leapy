@@ -18,6 +18,8 @@ object C {
     val Sub = Color(0xFF8B93A1)
     val Faint = Color(0xFF555C68)
     val Accent = Color(0xFF3DDC97)
+    /** A command is on its way to the car. */
+    val Sent = Color(0xFF4DA3FF)
     val Heat = Color(0xFFFF8A4C)
     val Warn = Color(0xFFFFB547)
     val Danger = Color(0xFFFF6B6B)

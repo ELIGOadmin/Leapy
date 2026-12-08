@@ -184,8 +184,8 @@ fun LocationScreen(state: UiState, onBack: () -> Unit) {
 @Composable
 fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBack: () -> Unit) {
     val s = state.status
-    val busy = state.busy
-    fun busyWith(vararg c: Command) = c.any { it.label == busy }
+    fun busyWith(vararg c: Command) = c.any { it.label == state.busy }
+    fun phaseFor(vararg c: Command) = state.phaseOf(*c)
     val tailgate = ImageVector.vectorResource(R.drawable.ic_tailgate)
     val window = ImageVector.vectorResource(R.drawable.ic_window)
     DetailPage("Sikkerhet", onBack) {
@@ -193,22 +193,22 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
         val locked = s?.locked != false
         TileRow {
             Tile(if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, "Lås", when (s?.locked) { true -> "Låst"; false -> "Åpen"; null -> null },
-                active = s?.locked == true, busy = busyWith(Command.LOCK, Command.UNLOCK), modifier = Modifier.weight(1f)) {
+                active = s?.locked == true, phase = phaseFor(Command.LOCK, Command.UNLOCK), modifier = Modifier.weight(1f)) {
                 if (locked) confirmer.confirm(Command.UNLOCK.label) { vm.send(Command.UNLOCK) } else vm.send(Command.LOCK)
             }
             Tile(Icons.Outlined.Videocam, "Vaktmodus", when (s?.sentryMode) { true -> "På"; false -> "Av"; null -> null },
-                active = s?.sentryMode == true, busy = busyWith(Command.SENTRY_ON, Command.SENTRY_OFF), modifier = Modifier.weight(1f)) {
+                active = s?.sentryMode == true, phase = phaseFor(Command.SENTRY_ON, Command.SENTRY_OFF), modifier = Modifier.weight(1f)) {
                 vm.send(if (s?.sentryMode == true) Command.SENTRY_OFF else Command.SENTRY_ON)
             }
         }
         val windowsOpen = s?.windowsOpen?.isNotEmpty() == true
         TileRow {
             Tile(window, "Vinduer", s?.let { if (windowsOpen) "Åpne" else "Lukket" }, active = windowsOpen,
-                busy = busyWith(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE), modifier = Modifier.weight(1f)) {
+                phase = phaseFor(Command.WINDOWS_OPEN, Command.WINDOWS_CLOSE), modifier = Modifier.weight(1f)) {
                 if (windowsOpen) vm.send(Command.WINDOWS_CLOSE) else confirmer.confirm(Command.WINDOWS_OPEN.label) { vm.send(Command.WINDOWS_OPEN) }
             }
             Tile(tailgate, "Bakluke", s?.let { if (it.tailgateOpen) "Åpen" else "Lukket" }, active = s?.tailgateOpen == true,
-                busy = busyWith(Command.TRUNK_OPEN, Command.TRUNK_CLOSE), modifier = Modifier.weight(1f)) {
+                phase = phaseFor(Command.TRUNK_OPEN, Command.TRUNK_CLOSE), modifier = Modifier.weight(1f)) {
                 if (s?.tailgateOpen == true) vm.send(Command.TRUNK_CLOSE) else confirmer.confirm(Command.TRUNK_OPEN.label) { vm.send(Command.TRUNK_OPEN) }
             }
         }
@@ -217,7 +217,7 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
             Tile(Icons.Outlined.WbSunny, "Solskjerm",
                 when { busyWith(Command.SUNSHADE_OPEN) -> "Åpner …"; busyWith(Command.SUNSHADE_CLOSE) -> "Lukker …"
                        s?.sunshadePct == null -> null; shadeOpen -> "Åpen"; else -> "Lukket" },
-                active = s?.sunshadePct == 0, busy = busyWith(Command.SUNSHADE_OPEN, Command.SUNSHADE_CLOSE), modifier = Modifier.weight(1f)) {
+                active = s?.sunshadePct == 0, phase = phaseFor(Command.SUNSHADE_OPEN, Command.SUNSHADE_CLOSE), modifier = Modifier.weight(1f)) {
                 vm.send(if (shadeOpen) Command.SUNSHADE_CLOSE else Command.SUNSHADE_OPEN)
             }
             Spacer(Modifier.weight(1f))
@@ -256,8 +256,8 @@ fun CarScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         SectionLabel("Batteri")
         val heat = ImageVector.vectorResource(R.drawable.ic_battery_heat)
         TileRow {
-            Tile(heat, "Forvarm batteri", "Start", busy = busy == Command.BATTERY_PREHEAT_ON.label, modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_ON) }
-            Tile(heat, "Forvarm batteri", "Stopp", busy = busy == Command.BATTERY_PREHEAT_OFF.label, modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_OFF) }
+            Tile(heat, "Forvarm batteri", "Start", phase = state.phaseOf(Command.BATTERY_PREHEAT_ON), modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_ON) }
+            Tile(heat, "Forvarm batteri", "Stopp", phase = state.phaseOf(Command.BATTERY_PREHEAT_OFF), modifier = Modifier.weight(1f)) { vm.send(Command.BATTERY_PREHEAT_OFF) }
         }
         SectionLabel("Dekktrykk (bar)")
         val t = s?.tires
@@ -304,7 +304,7 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         BigButton("Lagre PIN", primary = false) { if (pin.length >= 4) { vm.updatePin(pin); pin = "" } }
 
         SectionLabel("Bluetooth-nøkkel")
-        ActionRow("Start nøkkelen i bilen på nytt", "Start", busy = state.busy == Command.BLE_KEY_RESTART.label) { vm.send(Command.BLE_KEY_RESTART) }
+        ActionRow("Start nøkkelen i bilen på nytt", "Start", phase = state.phaseOf(Command.BLE_KEY_RESTART)) { vm.send(Command.BLE_KEY_RESTART) }
 
         Spacer(Modifier.height(32.dp))
         BigButton("Logg ut", primary = false, onClick = vm::logout)
