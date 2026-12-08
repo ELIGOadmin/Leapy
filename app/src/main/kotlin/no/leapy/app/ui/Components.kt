@@ -124,7 +124,12 @@ val LocalCarBusy = compositionLocalOf { false }
 /** Dims a control that is locked because another command is running. */
 fun Modifier.lockedLook(locked: Boolean) = if (locked) alpha(0.35f) else this
 
-/** Scrollable detail page with a back arrow and title. */
+/** Pull down from the top of a page to fetch fresh status; provided by LeapyApp. */
+class PullRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
+val LocalPullRefresh = androidx.compose.runtime.compositionLocalOf<PullRefresh?> { null }
+
+/** Scrollable detail page with a back arrow and title; pull down to refresh. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DetailPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -134,10 +139,15 @@ fun DetailPage(title: String, onBack: () -> Unit, content: @Composable ColumnSco
             }
             Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = C.On)
         }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-            content = content,
-        )
+        val pull = LocalPullRefresh.current
+        val body: @Composable () -> Unit = {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                content = content,
+            )
+        }
+        if (pull == null) body()
+        else androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = pull.refreshing, onRefresh = pull.onRefresh, modifier = Modifier.fillMaxSize()) { body() }
     }
 }
 

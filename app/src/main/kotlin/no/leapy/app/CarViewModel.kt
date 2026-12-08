@@ -322,9 +322,26 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val hot = _state.value.status?.isCharging == true || System.currentTimeMillis() < hotUntil
                 delay(if (hot) 10_000 else 30_000)
-                if (!_state.value.waking && _state.value.busy == null) refresh(silent = true)
+                if (_state.value.waking || _state.value.busy != null) continue
+                // Still old after a while with the app open: the car went back to sleep, wake it again.
+                if ((dataAgeMillis() ?: 0) > STALE_MS && System.currentTimeMillis() - lastAutoWake > STALE_MS) {
+                    lastAutoWake = System.currentTimeMillis()
+                    wakeCar(auto = true)
+                } else {
+                    refresh(silent = true)
+                }
             }
         }
+    }
+
+    /**
+     * Pull down from the top: fetch the cloud's status, and when the car's own data is more than a
+     * minute old, also ask the car itself to report in.
+     */
+    fun pullRefresh() {
+        val age = dataAgeMillis()
+        if (age != null && age > 60_000 && _state.value.hasPin && _state.value.status?.mirrorHeatOn != true) wakeCar()
+        else refresh()
     }
 
     fun stopLive() {
