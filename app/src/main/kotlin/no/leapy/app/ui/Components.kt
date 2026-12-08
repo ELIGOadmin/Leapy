@@ -2,6 +2,7 @@ package no.leapy.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -101,6 +103,8 @@ fun cmdBackground(phase: CmdPhase, idle: Color = Color.Transparent): Color {
     val c by animateColorAsState(if (phase == CmdPhase.Idle) idle else cmdColor(phase, idle).copy(alpha = 0.16f), label = "cmdBg")
     return c
 }
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** True while a command is on its way to the car: every other control is locked and dimmed. */
 val LocalCarBusy = compositionLocalOf { false }
@@ -134,7 +138,7 @@ fun DetailPage(title: String, onBack: () -> Unit, content: @Composable ColumnSco
 @Composable
 fun QuickAction(
     icon: ImageVector, description: String, active: Boolean = false, busy: Boolean = false,
-    caption: String? = null, enabled: Boolean = true, onLongClick: (() -> Unit)? = null,
+    caption: String? = null, enabled: Boolean = true, moving: Boolean = false, onLongClick: (() -> Unit)? = null,
     phase: CmdPhase = if (busy) CmdPhase.Sent else CmdPhase.Idle, onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -151,7 +155,7 @@ fun QuickAction(
             ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp))
+            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp).blowing(moving))
         }
         Text(
             caption ?: "", fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
@@ -307,6 +311,21 @@ fun ago(millis: Long?): String {
 }
 
 fun hm(minutes: Int) = if (minutes >= 60) "${minutes / 60} t ${minutes % 60} m" else "$minutes min"
+
+/**
+ * Makes a wind icon look like it blows while [on]: it drifts a little to the right and
+ * fades out, then comes back in from the left, over and over.
+ */
+@Composable
+fun Modifier.blowing(on: Boolean): Modifier {
+    if (!on) return this
+    val t = rememberInfiniteTransition(label = "blow")
+    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "p")
+    return graphicsLayer {
+        translationX = (p - 0.5f) * 5.dp.toPx()
+        alpha = 0.35f + 0.65f * sin(p * PI.toFloat())
+    }
+}
 
 /** Square-ish control tile: icon on top, label and state below. Blue while sent, green when the car has answered. */
 @Composable
