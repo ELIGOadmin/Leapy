@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,8 @@ data class UiState(
     val carImage: CarImagePackage? = null,
     /** The quick actions on the home screen, in order. Kept across logins. */
     val quickItems: List<String> = emptyList(),
+    /** True while the app asks the car itself to send fresh status. */
+    val waking: Boolean = false,
 )
 
 class CarViewModel(app: Application) : AndroidViewModel(app) {
@@ -244,6 +247,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                     synchronized(expected) { expected += Expected(expect, System.currentTimeMillis() + 5 * 60_000) }
                     _state.update { st -> st.copy(status = st.status?.let(expect)) }
                 }
+                hotUntil = System.currentTimeMillis() + 3 * 60_000
                 // Keep the buttons locked until the car reports its new state.
                 delay(3000)
                 runCatching { fetchStatus(cl) }
@@ -276,6 +280,78 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ live status
+
+    private var liveJob: Job? = null
+    /** Poll often until this time: right after a wake-up or a command. */
+    private var hotUntil = 0L
+    private var lastAutoWake = 0L
+
+    /** How old the car's own data is, or null when the car gives no time stamp. */
+    private fun dataAgeMillis(): Long? = _state.value.status?.collectedAtMillis?.let { System.currentTimeMillis() - it }
+
+    /**
+     * Keeps the status fresh while the app is on screen. Leapmotor's cloud only holds what the car
+     * last sent, so when that is old (the car is asleep) the app wakes the car once, then polls.
+     */
+    fun startLive() {
+        if (liveJob?.isActive == true) return
+        liveJob = viewModelScope.launch {
+            refresh(silent = true)
+            delay(500)
+            while (_state.value.refreshing) delay(250)
+            if ((dataAgeMillis() ?: 0) > STALE_MS && System.currentTimeMillis() - lastAutoWake > STALE_MS) {
+                lastAutoWake = System.currentTimeMillis()
+                wakeCar(auto = true)
+            }
+            while (true) {
+                val hot = _state.value.status?.isCharging == true || System.currentTimeMillis() < hotUntil
+                delay(if (hot) 10_000 else 30_000)
+                if (!_state.value.waking && _state.value.busy == null) refresh(silent = true)
+            }
+        }
+    }
+
+    fun stopLive() {
+        liveJob?.cancel()
+        liveJob = null
+    }
+
+    /**
+     * Asks the car to report in. There is no "send status" call in Leapmotor's API, so this sends a
+     * harmless command (mirror heat off) that wakes the car's modem; the car then uploads fresh status.
+     */
+    fun wakeCar(auto: Boolean = false) {
+        val cl = client ?: return
+        val vin = _state.value.vehicle?.vin ?: return
+        val st = _state.value
+        if (st.waking || st.busy != null) return
+        if (!st.hasPin) {
+            if (!auto) _state.update { it.copy(message = "Legg inn PIN-koden under Innstillinger for å kunne vekke bilen") }
+            else refresh(silent = true)
+            return
+        }
+        // Mirror heat is on: the car is awake, and switching it off would change something.
+        if (st.status?.mirrorHeatOn == true) { refresh(); return }
+        val before = st.status?.collectedAtMillis ?: 0L
+        _state.update { it.copy(waking = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { cl.send(vin, Command.WAKE) }
+                hotUntil = System.currentTimeMillis() + 3 * 60_000
+                for (i in 0 until 12) {
+                    delay(if (i == 0) 2000 else 4000)
+                    runCatching { fetchStatus(cl) }
+                    val c = _state.value.status?.collectedAtMillis ?: continue
+                    if (c > before && System.currentTimeMillis() - c < STALE_MS) break
+                }
+                _state.update { it.copy(waking = false) }
+            } catch (e: Exception) {
+                _state.update { it.copy(waking = false, error = if (auto) it.error else friendly(e)) }
+            }
+        }
+    }
+
     fun setQuickItems(items: List<String>) {
         uiPrefs.edit().putString("quick", items.joinToString(",")).apply()
         _state.update { it.copy(quickItems = items) }
@@ -290,6 +366,11 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearMessages() = _state.update { it.copy(message = null, error = null) }
+
+    companion object {
+        /** Car data older than this counts as old: the car is probably asleep. */
+        const val STALE_MS = 10 * 60_000L
+    }
 
     private fun friendly(e: Exception): String = when {
         e.message.isNullOrBlank() -> "Noe gikk galt (${e.javaClass.simpleName})"

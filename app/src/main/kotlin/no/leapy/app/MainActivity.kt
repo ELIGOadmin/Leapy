@@ -31,11 +31,20 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        vm.refresh(silent = true)
         // Door alerts need notification permission (Android 13+). Ask once, after login.
         if (Build.VERSION.SDK_INT >= 33 && vm.state.value.loggedIn && DoorAlerts.enabled(this) &&
             !DoorAlerts.canNotify(this) && DoorAlerts.firstPermissionAsk(this)
         ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.startLive()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.stopLive()
     }
 
     /**

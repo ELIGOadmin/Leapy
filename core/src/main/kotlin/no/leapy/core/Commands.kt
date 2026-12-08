@@ -42,6 +42,8 @@ data class Command(val label: String, val cmdId: String, val content: String, va
         val SENTRY_ON = Command("Vaktmodus på", "220", value("1"))
         val SENTRY_OFF = Command("Vaktmodus av", "220", value("0"))
         val BLE_KEY_RESTART = Command("Start Bluetooth-nøkkel på nytt", "430", value("restart"))
+        /** Harmless command used only to wake the car so it uploads fresh status (mirror heat off). */
+        val WAKE = Command("Henter fersk status", "440", value("off"))
         val AC_OFF = Command("Klima av", "170", buildJsonObject { put("operate", "off") }.toString())
 
         enum class ClimateMode(val api: String) { HEAT("hot"), COOL("cold"), FAN("wind") }
