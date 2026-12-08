@@ -412,6 +412,7 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
 
         Spacer(Modifier.height(32.dp))
         BigButton("Logg ut", primary = false, onClick = vm::logout)
+        SupportCard()
         Text("Leapy er uoffisiell og ikke laget av Leapmotor.", color = C.Faint, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 32.dp), textAlign = TextAlign.Center)
     }
