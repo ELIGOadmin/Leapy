@@ -217,41 +217,6 @@ private fun HeatTile(icon: ImageVector, label: String, level: Int, max: Int, cmd
     }
 }
 
-// ---------------------------------------------------------------- Location
-
-@Composable
-fun LocationScreen(state: UiState, onBack: () -> Unit) {
-    val s = state.status
-    val context = LocalContext.current
-    val lat = s?.latitude; val lon = s?.longitude
-    val address by produceState<String?>(null, lat, lon) {
-        value = if (lat == null || lon == null) null else withContext(Dispatchers.IO) {
-            runCatching {
-                @Suppress("DEPRECATION")
-                Geocoder(context, Locale("nb", "NO")).getFromLocation(lat, lon, 1)?.firstOrNull()?.let { a ->
-                    listOfNotNull(a.thoroughfare?.let { t -> listOfNotNull(t, a.subThoroughfare).joinToString(" ") }, a.locality).joinToString(", ")
-                }
-            }.getOrNull()
-        }
-    }
-    DetailPage("Posisjon", onBack) {
-        if (lat == null || lon == null) {
-            Text("Posisjonen er ikke tilgjengelig.", color = C.Sub, modifier = Modifier.padding(top = 16.dp))
-            return@DetailPage
-        }
-        Text(address ?: "%.5f, %.5f".format(Locale.US, lat, lon), fontSize = 22.sp, fontWeight = FontWeight.Medium, color = C.On, modifier = Modifier.padding(top = 16.dp))
-        Text("Oppdatert ${ago(s.collectedAtMillis ?: state.lastFetchMillis)}", color = C.Sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(28.dp))
-        BigButton("Åpne i kart") {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon(Bilen)")))
-        }
-        Spacer(Modifier.height(10.dp))
-        BigButton("Veibeskrivelse", primary = false) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lon&mode=w")))
-        }
-    }
-}
-
 // ---------------------------------------------------------------- Security
 
 @Composable
