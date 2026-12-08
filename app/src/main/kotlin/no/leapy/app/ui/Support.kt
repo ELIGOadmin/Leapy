@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Norwegian mobile number (8 digits) that receives support. Empty hides the support card. */
-private const val SUPPORT_PHONE = ""
+private const val SUPPORT_PHONE = "48261502"
 private val VippsOrange = Color(0xFFFF5B24)
 
 /** Vipps' own "pay this person" link. It opens Vipps with the recipient filled in. */
