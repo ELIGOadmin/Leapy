@@ -264,10 +264,10 @@ private val windLengths: List<Float> = windStreaks.map { PathMeasure().apply { s
 @Composable
 fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "wind")
-    // 1.2 s gust, then the icon rests whole for 1 s before the next one.
+    // 1.2 s gust, then the icon rests whole for 0.3 s before the next one.
     val p by t.animateFloat(
         0f, 1f,
-        infiniteRepeatable(keyframes { durationMillis = 2200; 0f at 0 using LinearEasing; 1f at 1200; 1f at 2200 }),
+        infiniteRepeatable(keyframes { durationMillis = 1500; 0f at 0 using LinearEasing; 1f at 1200; 1f at 1500 }),
         label = "p",
     )
     Canvas(modifier) {
