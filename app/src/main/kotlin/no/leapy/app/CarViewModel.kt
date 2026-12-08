@@ -80,6 +80,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logout() {
+        DoorAlerts.stop(getApplication())
         store.clear()
         java.io.File(getApplication<Application>().filesDir, "car").deleteRecursively()
         client = null
@@ -116,6 +117,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 val raw: JsonObject = withContext(Dispatchers.IO) { cl.rawStatus(v) }
                 if (_state.value.carImage == null) loadCarImage(cl, v)
                 store.lastStatusJson = raw.toString()
+                DoorAlerts.observe(getApplication(), CarStatus.parse(raw))
                 _state.update {
                     it.copy(
                         refreshing = false, vehicles = vehicles, vehicle = v, invitations = emptyList(),
@@ -264,6 +266,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         val v = _state.value.vehicle ?: return
         val raw: JsonObject = withContext(Dispatchers.IO) { cl.rawStatus(v) }
         store.lastStatusJson = raw.toString()
+        DoorAlerts.observe(getApplication(), CarStatus.parse(raw))
         _state.update { it.copy(status = withExpected(CarStatus.parse(raw)), lastFetchMillis = System.currentTimeMillis()) }
     }
 
