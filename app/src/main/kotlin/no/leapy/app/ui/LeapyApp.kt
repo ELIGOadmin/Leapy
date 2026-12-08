@@ -86,7 +86,7 @@ fun LeapyApp(vm: CarViewModel, biometric: (String, () -> Unit) -> Boolean) {
         when {
             state.vehicle == null && state.invitations.isNotEmpty() -> InvitationScreen(state.invitations, vm::acceptInvitation)
             state.vehicle == null && !state.refreshing && state.status == null -> NoCarScreen(onRetry = { vm.refresh() }, onLogout = vm::logout)
-            else -> CompositionLocalProvider(LocalCarBusy provides false, LocalPullRefresh provides PullRefresh(state.refreshing || state.waking, vm::pullRefresh)) { AnimatedContent(
+            else -> CompositionLocalProvider(LocalCarBusy provides false, LocalPullRefresh provides PullRefresh(false, vm::pullRefresh)) { AnimatedContent(
                 targetState = page,
                 transitionSpec = {
                     val forward = targetState != Page.HOME

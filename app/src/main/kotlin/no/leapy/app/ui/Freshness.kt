@@ -29,6 +29,7 @@ import no.leapy.app.UiState
 /**
  * How fresh the car's data is: a green dot and "Live" when the car reported within the last two
  * minutes, the age when it is older, and "Bilen sover" with a tap-to-wake when it is old.
+ * There is no big pull-to-refresh wheel: this line alone shows that the app is fetching.
  */
 @Composable
 fun FreshnessLine(state: UiState, onWake: () -> Unit) {
@@ -50,7 +51,8 @@ fun FreshnessLine(state: UiState, onWake: () -> Unit) {
         Modifier.padding(top = 4.dp).then(if (stale && !state.waking) Modifier.clickable(onClick = onWake) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (dot == null) {
+        // The only sign that the app is working: a small spinner in place of the dot.
+        if (dot == null || state.refreshing) {
             CircularProgressIndicator(Modifier.size(9.dp), color = C.Sub, strokeWidth = 1.5.dp)
         } else {
             Box(Modifier.size(7.dp).clip(CircleShape).background(dot))

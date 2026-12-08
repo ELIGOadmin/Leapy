@@ -91,7 +91,7 @@ fun HomeScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, go: (Page
     var editing by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = editing) { editing = false }
 
-    PullToRefreshBox(isRefreshing = state.refreshing || state.waking, onRefresh = { vm.pullRefresh() }, modifier = Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = false, onRefresh = { vm.pullRefresh() }, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState(), enabled = !editing).padding(horizontal = 20.dp)) {
             // Name, state and battery
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.Top) {
