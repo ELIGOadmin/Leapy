@@ -1,7 +1,5 @@
 package no.leapy.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,20 +21,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Norwegian mobile number (8 digits) that receives support. Empty hides the support card. */
 private const val SUPPORT_PHONE = ""
-private const val SUPPORT_AMOUNT_KR = 100
 private val VippsOrange = Color(0xFFFF5B24)
 
-/**
- * Vipps' own "pay this person" link. It opens Vipps with the recipient filled in.
- * Vipps does not accept a pre-filled amount in links to private persons, so the
- * suggested amount is copied to the clipboard and shown on the button instead.
- */
+/** Vipps' own "pay this person" link. It opens Vipps with the recipient filled in. */
 private fun vippsLink(phone: String) = "https://qr.vipps.no/28/2/01/031/47$phone?v=1"
 
 @Composable
@@ -58,20 +50,15 @@ fun SupportCard() {
                 .clickable { openVipps(ctx) },
             contentAlignment = Alignment.Center,
         ) {
-            Text("Støtt med $SUPPORT_AMOUNT_KR kr i Vipps", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text("Støtt Leapy med Vipps", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
-        Text("Beløpet kan endres i Vipps.", fontSize = 12.sp, color = C.Faint,
-            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
 
 private fun openVipps(ctx: Context) {
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-        .setPrimaryClip(ClipData.newPlainText("Beløp", SUPPORT_AMOUNT_KR.toString()))
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(vippsLink(SUPPORT_PHONE))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         ctx.startActivity(intent)
-        Toast.makeText(ctx, "Skriv inn $SUPPORT_AMOUNT_KR kr i Vipps", Toast.LENGTH_LONG).show()
     } catch (e: Exception) {
         Toast.makeText(ctx, "Fant ikke Vipps på telefonen", Toast.LENGTH_LONG).show()
     }
