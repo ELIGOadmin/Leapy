@@ -328,7 +328,7 @@ private val windStreaks: List<Path> = listOf(
 
 /**
  * The wind icon, blowing: gaps travel along each streak in the direction of the wind and roll
- * round the curls at the ends. The streaks are a third of a cycle apart, so they flow on their own.
+ * round the curls at the ends. All three streaks move in step.
  */
 @Composable
 fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
@@ -337,8 +337,8 @@ fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val unit = size.minDimension / 24f
         scale(unit, unit, pivot = Offset.Zero) {
-            windStreaks.forEachIndexed { i, path ->
-                val phase = 22f * (1f - (p + i / 3f) % 1f)
+            windStreaks.forEach { path ->
+                val phase = 22f * (1f - p)
                 drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), phase)))
             }
         }
