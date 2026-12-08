@@ -151,7 +151,7 @@ private fun quickSpec(item: QuickItem, state: UiState, vm: CarViewModel, confirm
                 caption = when (s?.locked) { true -> "Låst"; false -> "Åpen"; null -> null },
             ) { cmd(if (locked) Command.UNLOCK else Command.LOCK) }
         }
-        QuickItem.CLIMATE -> QuickSpec(Icons.Outlined.Air, "Klima", active = s?.acOn == true, busy = busy?.startsWith("Klima") == true) {
+        QuickItem.CLIMATE -> QuickSpec(Icons.Outlined.Air, "Klima", active = s?.acOn == true, busy = busy?.startsWith("Klima") == true, moving = s?.acOn == true) {
             if (s?.acOn == true) vm.send(Command.AC_OFF)
             else vm.startClimate(defaultMode(s?.interiorTemp, state.climateTemp), state.climateTemp, 4)
         }

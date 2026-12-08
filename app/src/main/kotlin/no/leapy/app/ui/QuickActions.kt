@@ -73,7 +73,7 @@ enum class QuickItem(val title: String, val short: String = title) {
 /** How one quick item looks and what it does right now. */
 class QuickSpec(
     val icon: ImageVector, val description: String, val active: Boolean = false, val busy: Boolean = false,
-    val caption: String? = null, val onClick: () -> Unit,
+    val caption: String? = null, val moving: Boolean = false, val onClick: () -> Unit,
 )
 
 /**
@@ -148,7 +148,7 @@ fun QuickBar(
                         ) {
                             QuickAction(
                                 sp.icon, sp.description, active = sp.active, busy = sp.busy, caption = sp.caption ?: item.short,
-                                enabled = !editing, onLongClick = { onEditingChange(true) }, onClick = sp.onClick,
+                                enabled = !editing, moving = sp.moving && !editing, onLongClick = { onEditingChange(true) }, onClick = sp.onClick,
                             )
                         }
                     }
