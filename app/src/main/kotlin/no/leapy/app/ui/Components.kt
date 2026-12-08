@@ -44,8 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.remember
@@ -55,8 +59,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** True while a command is on its way to the car: every other control is locked and dimmed. */
 val LocalCarBusy = compositionLocalOf { false }
@@ -243,30 +245,28 @@ fun ago(millis: Long?): String {
 
 fun hm(minutes: Int) = if (minutes >= 60) "${minutes / 60} t ${minutes % 60} m" else "$minutes min"
 
-// The three streaks of the Material "air" icon, one path each, so they can move on their own.
-private val windStreaks = listOf(
-    "M19 6.5C19 4.57 17.43 3 15.5 3S12 4.57 12 6.5h2c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S16.33 8 15.5 8H2v2h13.5c1.93 0 3.5-1.57 3.5-3.5z",
-    "M18.5 11H2v2h16.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5v2c1.93 0 3.5-1.57 3.5-3.5S20.43 11 18.5 11z",
-    "M14.5 17c0 1.65-1.35 3-3 3s-3-1.35-3-3h2c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1H2v-2h9.5c1.65 0 3 1.35 3 3z",
+/** Centre lines of the three streaks of the wind icon (24-unit grid), each running into its curl. */
+private val windStreaks: List<Path> = listOf(
+    Path().apply { moveTo(2f, 9f); lineTo(15.5f, 9f); arcTo(Rect(13f, 4f, 18f, 9f), 90f, -270f, false) },
+    Path().apply { moveTo(2f, 12f); lineTo(18.5f, 12f); arcTo(Rect(16f, 12f, 21f, 17f), -90f, 180f, false) },
+    Path().apply { moveTo(2f, 15f); lineTo(11.5f, 15f); arcTo(Rect(9.5f, 15f, 13.5f, 19f), -90f, 270f, false) },
 )
 
 /**
- * The wind icon, blowing: each streak with its curl swings sideways and pulses on its own beat,
- * a third of a cycle after the one above it, so the wind ripples down through the icon.
+ * The wind icon, blowing: gaps travel along each streak in the direction of the wind and roll
+ * round the curls at the ends. The streaks are a third of a cycle apart, so they flow on their own.
  */
 @Composable
 fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "wind")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "p")
-    val paths = remember { windStreaks.map { PathParser().parsePathString(it).toPath() } }
+    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "p")
     Canvas(modifier) {
         val unit = size.minDimension / 24f
-        paths.forEachIndexed { i, path ->
-            val wave = sin((p - i / 3f) * 2f * PI.toFloat())
-            withTransform({
-                scale(unit, unit, pivot = Offset.Zero)
-                translate(left = 1.6f * wave)
-            }) { drawPath(path, tint, alpha = 0.6f + 0.4f * (wave + 1f) / 2f) }
+        scale(unit, unit, pivot = Offset.Zero) {
+            windStreaks.forEachIndexed { i, path ->
+                val phase = 22f * (1f - (p + i / 3f) % 1f)
+                drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), phase)))
+            }
         }
     }
 }
