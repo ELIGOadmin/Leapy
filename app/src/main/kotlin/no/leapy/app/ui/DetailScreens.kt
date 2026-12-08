@@ -1,5 +1,6 @@
 package no.leapy.app.ui
 
+import android.Manifest
 import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,6 +19,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import kotlin.math.roundToInt
 import android.location.Geocoder
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import no.leapy.app.CarViewModel
+import no.leapy.app.DoorAlerts
 import no.leapy.app.R
 import no.leapy.app.UiState
 import no.leapy.core.CarStatus
@@ -436,6 +441,9 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         BigButton("Lagre PIN", primary = false) { if (pin.length >= 4) { vm.updatePin(pin); pin = "" } }
 
+        SectionLabel("Varsler")
+        DoorAlertRow()
+
         SectionLabel("Bluetooth-nøkkel")
         ActionRow("Start nøkkelen i bilen på nytt", "Start", phase = state.phaseOf(Command.BLE_KEY_RESTART)) { vm.send(Command.BLE_KEY_RESTART) }
 
@@ -446,3 +454,20 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
     }
 }
 
+
+/** On/off for the "door open for 15 minutes" notification. Turning it on asks for notification permission if needed. */
+@Composable
+private fun DoorAlertRow() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(DoorAlerts.enabled(ctx) && DoorAlerts.canNotify(ctx)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        DoorAlerts.setEnabled(ctx, granted); on = granted
+    }
+    ActionRow("Varsle hvis en dør står åpen i 15 min", if (on) "På" else "Av") {
+        when {
+            on -> { DoorAlerts.setEnabled(ctx, false); on = false }
+            Build.VERSION.SDK_INT >= 33 && !DoorAlerts.canNotify(ctx) -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else -> { DoorAlerts.setEnabled(ctx, true); on = true }
+        }
+    }
+}
