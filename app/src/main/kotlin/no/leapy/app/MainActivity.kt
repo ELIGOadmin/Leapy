@@ -24,9 +24,14 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        vm.refresh(silent = true)
+    override fun onStart() {
+        super.onStart()
+        vm.startLive()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.stopLive()
     }
 
     /**

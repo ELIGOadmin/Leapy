@@ -25,14 +25,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import no.leapy.app.CarViewModel
 import no.leapy.core.Command
 
@@ -62,14 +60,9 @@ fun LeapyApp(vm: CarViewModel, biometric: (String, () -> Unit) -> Boolean) {
         var pending by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
         val confirmer = remember(biometric) { Confirmer(biometric) { title, action -> pending = title to action } }
         val snackbar = remember { SnackbarHostState() }
-        val charging by rememberUpdatedState(state.status?.isCharging == true)
 
         BackHandler(enabled = page != Page.HOME) { page = Page.HOME }
 
-        // Fresh status while the app is open; more often while charging so the numbers move.
-        LaunchedEffect(Unit) {
-            while (true) { delay(if (charging) 20_000 else 60_000); vm.refresh(silent = true) }
-        }
         LaunchedEffect(state.error) {
             state.error?.let { snackbar.showSnackbar(it); vm.clearMessages() }
         }
