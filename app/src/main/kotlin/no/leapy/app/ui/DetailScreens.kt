@@ -2,6 +2,13 @@ package no.leapy.app.ui
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -249,7 +256,11 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
             }
         }
         val isShade = { l: String -> l == Command.SUNSHADE_OPEN.label || l == Command.SUNSHADE_CLOSE.label || l.startsWith("Solskjerm til") }
-        SunshadeCard(s?.sunshadeLevel, state.phaseOf(isShade), state.sending.any(isShade)) { level ->
+        // Where the shade is heading while a command runs: 0 = closing, 10 = opening, else the slider level.
+        val movingTo = state.sending.firstOrNull(isShade)?.let { l ->
+            when (l) { Command.SUNSHADE_OPEN.label -> 10; Command.SUNSHADE_CLOSE.label -> 0; else -> Regex("(\\d+) %").find(l)?.groupValues?.get(1)?.toIntOrNull()?.div(10) }
+        }
+        SunshadeCard(s?.sunshadeLevel, state.phaseOf(isShade), state.sending.any(isShade), movingTo) { level ->
             vm.send(Command.sunshade(level))
         }
         Spacer(Modifier.height(12.dp))
@@ -268,12 +279,32 @@ fun SecurityScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, onBac
  * is where you want it. Lifting the finger sends the command.
  */
 @Composable
-private fun SunshadeCard(level: Int?, phase: CmdPhase, busy: Boolean, onSet: (Int) -> Unit) {
+private fun SunshadeCard(level: Int?, phase: CmdPhase, busy: Boolean, movingTo: Int?, onSet: (Int) -> Unit) {
     val locked = LocalCarBusy.current && !busy
     var target by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(busy, level) { if (!busy) target = null }
     val shown = target ?: (level ?: 0).toFloat()
-    val anim by animateFloatAsState((level ?: 0) / 10f, tween(900), label = "shade")
+
+    // The drawing glides at about the real shade's speed (~15 s end to end) and finishes its trip
+    // even if the car reports "open" early; only then does it settle on what the car reports.
+    val pos = remember { Animatable((level ?: 0) / 10f) }
+    var travelTo by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(movingTo) { if (movingTo != null) travelTo = movingTo }
+    LaunchedEffect(travelTo) {
+        val to = travelTo ?: return@LaunchedEffect
+        val dist = kotlin.math.abs(to / 10f - pos.value)
+        pos.animateTo(to / 10f, tween((dist * 15_000).toInt().coerceAtLeast(2500), easing = FastOutSlowInEasing))
+        travelTo = null
+    }
+    LaunchedEffect(level, travelTo, busy) {
+        if (travelTo == null && !busy) pos.animateTo((level ?: 0) / 10f, tween(1500, easing = FastOutSlowInEasing))
+    }
+    val travelling = travelTo != null || busy
+    val opening = (travelTo ?: movingTo)?.let { it / 10f > pos.value } ?: false
+    val marchColor = cmdTint(phase, C.Sent)
+    val march by rememberInfiniteTransition(label = "march")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "marchPhase")
+
     Column(Modifier.fillMaxWidth().lockedLook(locked).clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp), contentAlignment = Alignment.CenterStart) {
@@ -283,21 +314,22 @@ private fun SunshadeCard(level: Int?, phase: CmdPhase, busy: Boolean, onSet: (In
             Text("Solskjerm", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = C.On, modifier = Modifier.weight(1f))
             Text(
                 when {
-                    phase == CmdPhase.Sent -> "Sender …"
-                    busy -> "Flytter …"
+                    travelling && opening -> "Åpner …"
+                    travelling -> "Lukker …"
                     level == null -> "–"
                     level == 0 -> "Lukket"
                     level >= 10 -> "Helt åpen"
                     else -> "${level * 10} % åpen"
                 },
-                fontSize = 13.sp, color = cmdTint(phase, if (level == 0 && !busy) C.Accent else C.Sub),
+                fontSize = 13.sp, color = if (travelling) marchColor else if (level == 0) C.Accent else C.Sub,
             )
         }
         Spacer(Modifier.height(14.dp))
         // The glass roof seen from above, front to the left. Open part shows sky, closed part the pleated shade.
+        // While it moves, chevrons march ahead of the shade edge in the direction it is going.
         Canvas(Modifier.fillMaxWidth().height(56.dp)) {
             val r = CornerRadius(14.dp.toPx())
-            val openW = size.width * anim
+            val openW = size.width * pos.value
             drawRoundRect(C.CardHigh, cornerRadius = r)
             clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), r)) }) {
                 drawRect(Brush.horizontalGradient(listOf(Color(0xFF2B4A6F), Color(0xFF4F86B8))), size = Size(openW, size.height))
@@ -307,7 +339,21 @@ private fun SunshadeCard(level: Int?, phase: CmdPhase, busy: Boolean, onSet: (In
                     drawLine(C.Line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
                     x += step
                 }
-                if (anim > 0f && anim < 1f) drawLine(C.Sub, Offset(openW, 0f), Offset(openW, size.height), strokeWidth = 3.dp.toPx())
+                if (travelling) {
+                    val gap = 14.dp.toPx(); val h = 9.dp.toPx(); val w = 6.dp.toPx(); val cy = size.height / 2
+                    val dir = if (opening) 1f else -1f
+                    for (i in 0 until 3) {
+                        // Each chevron lights up in turn, so the row seems to walk in the travel direction.
+                        val a = (1f - ((march * 3f - i + 3f) % 3f) / 3f).coerceIn(0.15f, 1f)
+                        val cx = openW + dir * (gap * (i + 1))
+                        val p = Path().apply {
+                            moveTo(cx - dir * w / 2, cy - h); lineTo(cx + dir * w / 2, cy); lineTo(cx - dir * w / 2, cy + h)
+                        }
+                        drawPath(p, marchColor.copy(alpha = a), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                }
+                if (pos.value > 0f && pos.value < 1f || travelling)
+                    drawLine(if (travelling) marchColor else C.Sub, Offset(openW, 0f), Offset(openW, size.height), strokeWidth = 3.dp.toPx())
             }
             drawRoundRect(C.Line, cornerRadius = r, style = Stroke(1.dp.toPx()))
         }
