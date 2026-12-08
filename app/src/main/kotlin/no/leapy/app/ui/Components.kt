@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -263,13 +264,19 @@ private val windLengths: List<Float> = windStreaks.map { PathMeasure().apply { s
 @Composable
 fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "wind")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "p")
+    // 1.2 s gust, then the icon rests whole for 1 s before the next one.
+    val p by t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(keyframes { durationMillis = 2200; 0f at 0 using LinearEasing; 1f at 1200; 1f at 2200 }),
+        label = "p",
+    )
     Canvas(modifier) {
         val unit = size.minDimension / 24f
         scale(unit, unit, pivot = Offset.Zero) {
             windStreaks.forEachIndexed { i, path ->
                 val len = windLengths[i]
-                val dash = PathEffect.dashPathEffect(floatArrayOf(len * 0.64f, len * 0.36f), len * (1f - p))
+                // The whole streak, then a gap: the gap enters at the start and leaves past the curl.
+                val dash = PathEffect.dashPathEffect(floatArrayOf(len, len * 0.36f), len * 1.36f * (1f - p))
                 drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = dash))
             }
         }
