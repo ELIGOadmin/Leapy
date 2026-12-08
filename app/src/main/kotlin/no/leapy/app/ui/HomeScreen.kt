@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
@@ -96,7 +97,12 @@ fun HomeScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, go: (Page
             // Name, state and battery
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(state.vehicle?.displayName ?: "Leapmotor", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = C.On)
+                    Image(
+                        painterResource(R.drawable.leapy_wordmark),
+                        contentDescription = "Leapy",
+                        modifier = Modifier.padding(top = 6.dp).height(26.dp),
+                    )
+                    Text(state.vehicle?.displayName ?: "Leapmotor", fontSize = 13.sp, color = Color.White, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         s?.soc?.let { soc -> BatteryGlyph(soc, s.isCharging); Spacer(Modifier.width(10.dp)) }
                         Text(headline(s), fontSize = 14.sp, color = C.Sub)

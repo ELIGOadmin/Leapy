@@ -1,5 +1,13 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LEAPY wordmark: Inter Display Black Italic, outlined. Generated. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Stylised lightning "L" -->
-    <path android:fillColor="#3DDC97" android:pathData="M58,24 L38,58 L52,58 L46,84 L70,46 L56,46 Z" />
+    <path android:pathData="M25.72 60.43H34.15L34.61 57.63H29.5L31 48.57H27.69ZM35.27 60.43H44.46L44.92 57.63H39.04L39.34 55.86H44.76L45.21 53.15H39.78L40.08 51.37H45.96L46.42 48.57H37.24ZM45.06 60.43H48.79L49.7 58.48H53.66L53.9 60.43H57.52L55.47 48.57H51.01ZM50.88 55.93 50.93 55.83C51.6 54.4 52.23 53.01 52.85 51.57C52.99 53.01 53.16 54.4 53.34 55.83L53.35 55.93ZM58.32 60.43H61.64L62.23 56.85H63.95C66.79 56.85 68.84 55.25 69.26 52.71C69.67 50.17 68.16 48.57 65.33 48.57H60.29ZM62.68 54.13 63.15 51.29H64.63C65.63 51.29 66.17 51.84 66.03 52.71C65.87 53.58 65.16 54.13 64.16 54.13ZM72.81 60.43H76.02L76.68 56.39L82.28 48.57H78.38L76.22 51.9C75.98 52.27 75.75 52.64 75.53 53.03C75.42 52.64 75.3 52.27 75.17 51.9L74.02 48.57H70.36L73.48 56.39Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="25.72" android:startY="60.43" android:endX="82.28" android:endY="48.57">
+                <item android:offset="0" android:color="#FF1FB87A"/>
+                <item android:offset="1" android:color="#FF6BF0B8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

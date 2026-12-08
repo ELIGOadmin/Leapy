@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LEAPY wordmark: Inter Display Black Italic, outlined. Generated. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="112.0dp" android:height="24dp" android:viewportWidth="348.72" android:viewportHeight="74.75">
+    <path android:pathData="M1 73.75H52.66L55.49 56.57H24.14L33.37 1H13.06ZM59.52 73.75H115.87L118.7 56.57H82.66L84.47 45.73H117.72L120.46 29.12H87.21L89.01 18.19H125.05L127.88 1H71.58ZM119.55 73.75H142.4L147.97 61.79H172.29L173.75 73.75H195.97L183.37 1H156.03ZM155.25 46.17 155.54 45.53C159.64 36.74 163.5 28.25 167.31 19.41C168.19 28.25 169.21 36.74 170.29 45.53L170.38 46.17ZM200.88 73.75H221.19L224.8 51.78H235.4C252.78 51.78 265.33 41.97 267.92 26.39C270.46 10.81 261.18 1 243.84 1H212.94ZM227.58 35.08 230.46 17.7H239.55C245.65 17.7 248.97 21.07 248.09 26.39C247.16 31.71 242.77 35.08 236.67 35.08ZM289.72 73.75H309.35L313.45 48.95L347.72 1H323.85L310.62 21.41C309.15 23.71 307.73 26 306.37 28.34C305.68 26 304.95 23.71 304.17 21.41L297.14 1H274.68L293.82 48.95Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="1.00" android:startY="73.75" android:endX="347.72" android:endY="1.00">
+                <item android:offset="0" android:color="#FF1FB87A"/>
+                <item android:offset="1" android:color="#FF6BF0B8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
