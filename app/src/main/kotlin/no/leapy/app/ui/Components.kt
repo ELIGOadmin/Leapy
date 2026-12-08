@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -252,9 +253,12 @@ private val windStreaks: List<Path> = listOf(
     Path().apply { moveTo(2f, 15f); lineTo(11.5f, 15f); arcTo(Rect(9.5f, 15f, 13.5f, 19f), -90f, 270f, false) },
 )
 
+private val windLengths: List<Float> = windStreaks.map { PathMeasure().apply { setPath(it, false) }.length }
+
 /**
  * The wind icon, blowing: gaps travel along each streak in the direction of the wind and roll
- * round the curls at the ends. All three streaks move in step.
+ * round the curls at the ends. Each streak's gap runs its whole length in one cycle, so shorter streaks move slower
+ * and all three start and finish together.
  */
 @Composable
 fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
@@ -263,9 +267,10 @@ fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val unit = size.minDimension / 24f
         scale(unit, unit, pivot = Offset.Zero) {
-            windStreaks.forEach { path ->
-                val phase = 22f * (1f - p)
-                drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), phase)))
+            windStreaks.forEachIndexed { i, path ->
+                val len = windLengths[i]
+                val dash = PathEffect.dashPathEffect(floatArrayOf(len * 0.64f, len * 0.36f), len * (1f - p))
+                drawPath(path, tint, style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = dash))
             }
         }
     }
