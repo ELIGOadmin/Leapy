@@ -44,7 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -155,7 +159,8 @@ fun QuickAction(
             ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp).blowing(moving))
+            if (moving) BlowingWind(tint, Modifier.size(27.dp))
+            else Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(27.dp))
         }
         Text(
             caption ?: "", fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
@@ -312,18 +317,31 @@ fun ago(millis: Long?): String {
 
 fun hm(minutes: Int) = if (minutes >= 60) "${minutes / 60} t ${minutes % 60} m" else "$minutes min"
 
+// The three streaks of the Material "air" icon, one path each, so they can move on their own.
+private val windStreaks = listOf(
+    "M19 6.5C19 4.57 17.43 3 15.5 3S12 4.57 12 6.5h2c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S16.33 8 15.5 8H2v2h13.5c1.93 0 3.5-1.57 3.5-3.5z",
+    "M18.5 11H2v2h16.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5v2c1.93 0 3.5-1.57 3.5-3.5S20.43 11 18.5 11z",
+    "M14.5 17c0 1.65-1.35 3-3 3s-3-1.35-3-3h2c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1H2v-2h9.5c1.65 0 3 1.35 3 3z",
+)
+
 /**
- * Makes a wind icon look like it blows while [on]: it drifts a little to the right and
- * fades out, then comes back in from the left, over and over.
+ * The wind icon, blowing: each streak with its curl swings sideways and pulses on its own beat,
+ * a third of a cycle after the one above it, so the wind ripples down through the icon.
  */
 @Composable
-fun Modifier.blowing(on: Boolean): Modifier {
-    if (!on) return this
-    val t = rememberInfiniteTransition(label = "blow")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "p")
-    return graphicsLayer {
-        translationX = (p - 0.5f) * 5.dp.toPx()
-        alpha = 0.35f + 0.65f * sin(p * PI.toFloat())
+fun BlowingWind(tint: Color, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "wind")
+    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "p")
+    val paths = remember { windStreaks.map { PathParser().parsePathString(it).toPath() } }
+    Canvas(modifier) {
+        val unit = size.minDimension / 24f
+        paths.forEachIndexed { i, path ->
+            val wave = sin((p - i / 3f) * 2f * PI.toFloat())
+            withTransform({
+                scale(unit, unit, pivot = Offset.Zero)
+                translate(left = 1.6f * wave)
+            }) { drawPath(path, tint, alpha = 0.6f + 0.4f * (wave + 1f) / 2f) }
+        }
     }
 }
 
