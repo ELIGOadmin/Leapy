@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import no.leapy.app.UiState
 import no.leapy.core.Command
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Where a control's command is: [Sent] = on its way to the car (blue), [Confirmed] = the car answered
@@ -103,8 +105,6 @@ fun cmdBackground(phase: CmdPhase, idle: Color = Color.Transparent): Color {
     val c by animateColorAsState(if (phase == CmdPhase.Idle) idle else cmdColor(phase, idle).copy(alpha = 0.16f), label = "cmdBg")
     return c
 }
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** True while a command is on its way to the car: every other control is locked and dimmed. */
 val LocalCarBusy = compositionLocalOf { false }
