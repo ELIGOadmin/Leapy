@@ -21,6 +21,8 @@ import javax.net.ssl.X509TrustManager
 
 open class LeapmotorException(message: String, val code: Int? = null) : Exception(message)
 class LeapmotorAuthException(message: String, code: Int? = null) : LeapmotorException(message, code)
+/** The car took the command but never reported it done before the cloud's deadline. [lastResult] is the last result-query data. */
+class LeapmotorTimeoutException(message: String, val lastResult: String?) : LeapmotorException(message)
 
 /** Everything needed to resume without logging in again. Stored encrypted on the phone. */
 data class Session(
@@ -282,7 +284,10 @@ class LeapmotorClient(
                 val ph = signer.signed(key, s.deviceId, mapOf("remoteCtlId" to ctlId)).withAuth(s)
                 val r = parse(post(accountClient(s), "/carownerservice/oversea/vehicle/v1/app/remote/ctl/result/query", ph, "remoteCtlId=${Crypto.quote(ctlId)}"), cmd.label)
                 if (r["data"].int == 1) return@withAuthRetry
-                if (System.currentTimeMillis() + interval >= deadline) throw LeapmotorException("Bilen svarte ikke i tide på «${cmd.label}». Den kan være uten dekning.")
+                if (System.currentTimeMillis() + interval >= deadline) {
+                    val last = r["data"]?.toString()
+                    throw LeapmotorTimeoutException("Bilen svarte ikke i tide på «${cmd.label}» (svar $last). Den kan være uten dekning.", last)
+                }
                 Thread.sleep(interval)
             }
         }

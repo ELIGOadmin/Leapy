@@ -209,7 +209,8 @@ data class CarStatus(
                 tailgateOpen = open("bbcmBackDoorStatus"),
                 windowFrontLeftPct = m["leftFrontWindowPercent"].int ?: 0,
                 windowRearLeftPct = m["leftRearWindowPercent"].int ?: 0,
-                sunshadePct = m["sunShade"].int ?: m["sunshadeSignal"].int,
+                // "sunShade" is a 0-10 position (T03). The C10 only sends signal 1724, which is just open/closed.
+                sunshadePct = m["sunShade"].int ?: m["sunshadeSignal"].int?.let { if (it != 0) 10 else 0 },
                 tires = Tires(
                     m["leftFrontTirePressure"].int, m["rightFrontTirePressure"].int,
                     m["leftRearTirePressure"].int, m["rightRearTirePressure"].int,

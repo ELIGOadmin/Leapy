@@ -16,6 +16,8 @@ import kotlinx.serialization.json.JsonObject
 import no.leapy.core.CarStatus
 import no.leapy.core.Command
 import no.leapy.core.LeapmotorClient
+import no.leapy.core.LeapmotorTimeoutException
+import no.leapy.core.LeapmotorException
 import no.leapy.core.ShareInvitation
 import no.leapy.core.Vehicle
 import no.leapy.core.obj
@@ -245,9 +247,17 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         if (label in _state.value.sending) return
         feedbackJobs.remove(label)?.cancel()
         _state.update { it.copy(sending = it.sending + label, confirmed = it.confirmed - label, failed = it.failed - label, error = null, message = null) }
+        val startShade = _state.value.status?.sunshadeLevel
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { action(cl, vin) }
+                try {
+                    withContext(Dispatchers.IO) { action(cl, vin) }
+                } catch (e: LeapmotorTimeoutException) {
+                    // The sunshade often moves without the car ever confirming the command in time.
+                    // Judge by what the car reports instead of by the missing answer.
+                    if (sunshadeTarget == null || !shadeMoved(cl, startShade, sunshadeTarget)) throw if (sunshadeTarget == null) e
+                        else LeapmotorException("Solskjermen flyttet seg ikke. Bilen svarte ikke på kommandoen (svar ${e.lastResult}).")
+                }
                 // The car accepted it: show the new state right away.
                 if (expect != null) {
                     synchronized(expected) {
@@ -276,6 +286,17 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 fadeFeedback(label)
             }
         }
+    }
+
+    /** Polls status for up to ~40 s and says whether the sunshade left [start] or reached [target]. */
+    private suspend fun shadeMoved(cl: LeapmotorClient, start: Int?, target: Int): Boolean {
+        for (i in 0 until 16) {
+            runCatching { fetchStatus(cl) }
+            val level = _state.value.status?.sunshadeLevel
+            if (level != null && (level == target || (start != null && level != start))) return true
+            delay(2500)
+        }
+        return false
     }
 
     private fun done(label: String) {
