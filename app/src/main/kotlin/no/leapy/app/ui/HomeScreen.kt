@@ -154,8 +154,13 @@ private fun quickSpec(item: QuickItem, state: UiState, vm: CarViewModel, confirm
             if (s?.acOn == true) vm.send(Command.AC_OFF)
             else vm.startClimate(defaultMode(s?.interiorTemp, state.climateTemp), state.climateTemp, 4)
         }
-        QuickItem.TAILGATE -> QuickSpec(ImageVector.vectorResource(R.drawable.ic_tailgate), "Bakluke", active = s?.tailgateOpen == true,
-            phase = phaseFor(Command.TRUNK_OPEN, Command.TRUNK_CLOSE)) { cmd(if (s?.tailgateOpen == true) Command.TRUNK_CLOSE else Command.TRUNK_OPEN) }
+        QuickItem.TAILGATE -> {
+            val open = s?.tailgateOpen == true
+            QuickSpec(ImageVector.vectorResource(R.drawable.ic_tailgate), if (open) "Lukk bakluke" else "Åpne bakluke", active = open,
+                phase = phaseFor(Command.TRUNK_OPEN, Command.TRUNK_CLOSE),
+                caption = when (s?.tailgateOpen) { true -> "Åpen"; false -> "Lukket"; null -> null },
+            ) { cmd(if (open) Command.TRUNK_CLOSE else Command.TRUNK_OPEN) }
+        }
         QuickItem.CHARGE_PORT -> QuickSpec(Icons.Outlined.EvStation, "Frigjør ladekabel", active = s?.pluggedIn == true,
             phase = phaseFor(Command.UNLOCK_CHARGER)) { cmd(Command.UNLOCK_CHARGER) }
         QuickItem.FIND -> QuickSpec(Icons.Outlined.Campaign, "Finn bilen", phase = phaseFor(Command.FIND_CAR)) { vm.send(Command.FIND_CAR) }
