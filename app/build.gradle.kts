@@ -67,4 +67,6 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Map under Posisjon. 13.0.x is the newest built with Kotlin 2.0, like this app; OpenGL works on all phones.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.0.2")
 }

@@ -105,7 +105,7 @@ fun LeapyApp(vm: CarViewModel, biometric: (String, () -> Unit) -> Boolean) {
                 when (p) {
                     Page.HOME -> HomeScreen(state, vm, confirmer, go)
                     Page.CLIMATE -> ClimateScreen(state, vm, back)
-                    Page.LOCATION -> LocationScreen(state, back)
+                    Page.LOCATION -> LocationScreen(state, vm, back)
                     Page.SECURITY -> SecurityScreen(state, vm, confirmer, back)
                     Page.CAR -> CarScreen(state, vm, back)
                     Page.SETTINGS -> SettingsScreen(state, vm, back)
