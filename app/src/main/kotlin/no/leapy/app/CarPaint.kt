@@ -32,7 +32,7 @@ enum class PaintColor(val label: String, val swatch: Long, private val curveHex:
  * Repaints the body of Leapmotor's car picture in another [PaintColor].
  *
  * Which pixels are paint is decided by shape: everything opaque in the car picture except windows,
- * roof rails, mirror, light bar, the black lower front, sills, wheels and the ground shadow. Those
+ * roof rails, mirror, light bar, the plate, black lower grille, sills, wheels and the ground shadow. Those
  * areas are given as fractions of the car's bounding box in the C10 picture, so they fit any size.
  * Each paint pixel keeps its brightness rank and takes that rank's colour from the chosen curve,
  * which keeps reflections and shading where they were.
@@ -73,7 +73,8 @@ class CarPaint private constructor(
         floatArrayOf(0.3856f, 0.0426f, 0.418f, 0.0033f, 0.6555f, 0.0012f, 0.8553f, 0.0426f, 0.8607f, 0.0633f, 0.3478f, 0.0736f),
         floatArrayOf(0.6069f, 0.2804f, 0.6501f, 0.239f, 0.7149f, 0.2494f, 0.7257f, 0.3011f, 0.6717f, 0.3217f, 0.6447f, 0.3631f, 0.6123f, 0.3527f),
         floatArrayOf(0.0211f, 0.4355f, 0.2938f, 0.4561f, 0.4881f, 0.4355f, 0.4962f, 0.4561f, 0.4557f, 0.5182f, 0.391f, 0.5233f, 0.2938f, 0.4923f, 0.0238f, 0.5078f),
-        floatArrayOf(0.0022f, 0.5182f, 0.2938f, 0.4975f, 0.4342f, 0.5388f, 0.4989f, 0.5802f, 0.5097f, 0.6629f, 0.5043f, 0.849f, 0.0022f, 0.849f, -0.0005f, 0.6629f),
+        floatArrayOf(0.1064f, 0.6112f, 0.2366f, 0.6112f, 0.2366f, 0.7022f, 0.1064f, 0.7022f),
+        floatArrayOf(-0.0064f, 0.696f, 0.0649f, 0.6898f, 0.249f, 0.696f, 0.2841f, 0.6898f, 0.4331f, 0.6991f, 0.4363f, 0.8149f, 0.4935f, 0.8356f, 0.5097f, 0.8511f, -0.0064f, 0.8511f),
         floatArrayOf(0.6204f, 0.8128f, 0.8877f, 0.7301f, 0.8904f, 0.7611f, 0.6231f, 0.849f),
         floatArrayOf(-0.0302f, 0.849f, 0.5097f, 0.8593f, 0.6717f, 0.8387f, 0.8877f, 0.7559f, 1.0226f, 0.7043f, 1.0496f, 0.7043f, 1.0496f, 1.0764f, -0.0302f, 1.0764f),
         )
