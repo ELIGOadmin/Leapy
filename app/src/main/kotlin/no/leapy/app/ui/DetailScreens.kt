@@ -455,7 +455,9 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         DoorAlertRow()
 
         SectionLabel("Bluetooth-nøkkel")
-        ActionRow("Start nøkkelen i bilen på nytt", "Start", phase = state.phaseOf(Command.BLE_KEY_RESTART)) { vm.send(Command.BLE_KEY_RESTART) }
+        val ctx = LocalContext.current
+        ActionRow("Åpne Leapmotor-appen", "Åpne") { openLeapmotorApp(ctx) }
+        ActionRow("Nøkkelen kobler ikke til? Start den på nytt i bilen", "Start", phase = state.phaseOf(Command.BLE_KEY_RESTART)) { vm.send(Command.BLE_KEY_RESTART) }
 
         Spacer(Modifier.height(32.dp))
         BigButton("Logg ut", primary = false, onClick = vm::logout)
@@ -480,5 +482,20 @@ private fun DoorAlertRow() {
             Build.VERSION.SDK_INT >= 33 && !DoorAlerts.canNotify(ctx) -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             else -> { DoorAlerts.setEnabled(ctx, true); on = true }
         }
+    }
+}
+
+private const val LEAPMOTOR_PACKAGE = "com.leapmotorinternational.global"
+
+/** The phone key lives in the official Leapmotor app, so open it (or its Play Store page if it is missing). */
+fun openLeapmotorApp(ctx: android.content.Context) {
+    val launch = ctx.packageManager.getLaunchIntentForPackage(LEAPMOTOR_PACKAGE)
+    val intent = launch ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$LEAPMOTOR_PACKAGE"))
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        ctx.startActivity(intent)
+    } catch (e: android.content.ActivityNotFoundException) {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$LEAPMOTOR_PACKAGE"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
