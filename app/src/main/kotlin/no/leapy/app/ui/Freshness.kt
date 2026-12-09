@@ -43,7 +43,7 @@ fun FreshnessLine(state: UiState, onWake: () -> Unit) {
 
     val (dot, text) = when {
         state.waking -> null to "Henter fersk status fra bilen…"
-        age < 2 * 60_000 -> C.Accent to "Live"
+        age < 2 * 60_000 -> C.Accent to "Live · ${hhmm(at)}"
         !stale -> C.Accent.copy(alpha = 0.5f) to "Oppdatert ${ago(at)}"
         else -> C.Warn to "Bilen sover · data fra ${ago(at)} · trykk for å vekke"
     }
@@ -61,3 +61,8 @@ fun FreshnessLine(state: UiState, onWake: () -> Unit) {
         Text(text, fontSize = 12.sp, color = if (stale && !state.waking) C.Warn else C.Faint)
     }
 }
+
+private val hhmmFormat = java.text.SimpleDateFormat("HH:mm", java.util.Locale("nb", "NO"))
+
+/** Clock time of the last update, e.g. 11:42. */
+private fun hhmm(millis: Long): String = synchronized(hhmmFormat) { hhmmFormat.format(java.util.Date(millis)) }
