@@ -144,10 +144,15 @@ data class CarStatus(
             val state = ChargeState.of(m["chargeState"].int)
             val speed = m["speed"].int
             val parked = speed == null || speed == 0
+            // Signal 1149 (charge connection) is authoritative when present: 1-4 mean a cable is in,
+            // 0 is unplugged, 5 shows up while driving. Signal 1197 ("DC input") can stay 1 long after
+            // the cable is removed on the C10, so it must not decide this (same as leapmotor-ha).
+            val connection = m["chargeState"].int
             val plugged = when {
-                m["dcInputFastCharge"].int == 1 && parked -> true
-                m["acInputSlowCharge"] != null -> m["acInputSlowCharge"].int == 1 && parked
-                else -> state in setOf(ChargeState.CHARGING, ChargeState.FINISHED, ChargeState.ERROR, ChargeState.SETTING, ChargeState.PAUSED) && parked
+                !parked -> false
+                connection != null -> connection in 1..4
+                m["acInputSlowCharge"].int != null -> m["acInputSlowCharge"].int == 1
+                else -> null
             }
 
             fun open(key: String) = m[key].int?.let { it != 0 } == true
