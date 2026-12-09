@@ -43,6 +43,8 @@ data class UiState(
     val climateTemp: Int = 21,
     val hasPin: Boolean = false,
     val carImage: CarImagePackage? = null,
+    /** Paint colour the car picture is shown in; null shows Leapmotor's picture as it is. */
+    val carColor: PaintColor? = null,
     /** The quick actions on the home screen, in order. Kept across logins. */
     val quickItems: List<String> = emptyList(),
     /** True while the app asks the car itself to send fresh status. */
@@ -58,7 +60,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     private val uiPrefs = app.getSharedPreferences("leapy_ui", android.content.Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
-        UiState(climateTemp = store.lastClimateTemp, quickItems = uiPrefs.getString("quick", null)?.split(',')?.filter { it.isNotBlank() } ?: emptyList()),
+        UiState(climateTemp = store.lastClimateTemp, carColor = PaintColor.of(uiPrefs.getString("car_color", null)), quickItems = uiPrefs.getString("quick", null)?.split(',')?.filter { it.isNotBlank() } ?: emptyList()),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -157,7 +159,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                         val key = cl.carPictureKey(v) ?: return@withContext null
                         cl.carPicturePackage(key).also { java.io.File(dir, "${v.vin}.zip").writeBytes(it) }
                     }
-                    CarImagePackage.fromZip(bytes)
+                    CarImagePackage.fromZip(bytes)?.also { it.paint }
                 }
                 if (pkg != null) _state.update { it.copy(carImage = pkg) }
             } catch (_: Exception) {
@@ -403,6 +405,11 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(waking = false, error = if (auto) it.error else friendly(e)) }
             }
         }
+    }
+
+    fun setCarColor(color: PaintColor?) {
+        uiPrefs.edit().putString("car_color", color?.name).apply()
+        _state.update { it.copy(carColor = color) }
     }
 
     fun setQuickItems(items: List<String>) {

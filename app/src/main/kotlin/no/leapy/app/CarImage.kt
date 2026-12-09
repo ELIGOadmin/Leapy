@@ -36,6 +36,15 @@ class CarImagePackage private constructor(private val layers: Map<String, Bitmap
         }
     }
 
+    /** Paint mask for repainting the car in another colour; slow the first time, so touch it off the main thread. */
+    val paint: CarPaint? by lazy { runCatching { compose(null)?.let { CarPaint.measure(it) } }.getOrNull() }
+
+    /** Composites the layers for [status], repainted in [color] when given. */
+    fun compose(status: CarStatus?, chargeFrame: Int? = null, color: PaintColor?): Bitmap? {
+        val out = compose(status, chargeFrame) ?: return null
+        return color?.let { c -> paint?.apply(out, c) } ?: out
+    }
+
     /** Composites the layers for [status]. [chargeFrame] (2-15) picks the charging animation frame. */
     fun compose(status: CarStatus?, chargeFrame: Int? = null): Bitmap? {
         val body = layers["carpic_body.png"] ?: return null

@@ -444,6 +444,10 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
                 ActionRow(v.displayName, if (v.vin == state.vehicle?.vin) "Valgt" else "Velg") { vm.selectVehicle(v) }
             }
         }
+        SectionLabel("Bilfarge")
+        CarPicture(state)
+        CarColorPicker(state.carColor, vm::setCarColor)
+
         SectionLabel(if (state.hasPin) "PIN-kode (lagret)" else "PIN-kode")
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, singleLine = true, placeholder = { Text("Ny PIN-kode") },
             visualTransformation = PasswordVisualTransformation(),

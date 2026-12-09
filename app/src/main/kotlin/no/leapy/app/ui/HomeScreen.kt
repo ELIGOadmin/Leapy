@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
@@ -114,8 +115,10 @@ fun HomeScreen(state: UiState, vm: CarViewModel, confirmer: Confirmer, go: (Page
                 }
             }
 
-            // Car picture from Leapmotor
-            CarPicture(state)
+            // Car picture from Leapmotor; tap it to pick its colour
+            var picking by remember { mutableStateOf(false) }
+            CarPicture(state, onTap = { picking = true })
+            if (picking) CarColorSheet(state, vm) { picking = false }
 
             // Battery and charging
             ChargePanel(state, vm)
@@ -242,8 +245,9 @@ private fun quickSpec(item: QuickItem, state: UiState, vm: CarViewModel, confirm
     }
 }
 
+/** Leapmotor's picture of the car in its current state, in the colour picked under Bilfarge. */
 @Composable
-private fun CarPicture(state: UiState) {
+fun CarPicture(state: UiState, onTap: (() -> Unit)? = null) {
     val pkg = state.carImage ?: run { Spacer(Modifier.height(28.dp)); return }
     val s = state.status
     // Cycle the charging animation frames while charging.
@@ -252,11 +256,14 @@ private fun CarPicture(state: UiState) {
     LaunchedEffect(animate) {
         while (animate) { delay(160); frame = if (frame >= 15) 2 else frame + 1 }
     }
-    val bitmap = remember(pkg, s, if (animate) frame else 0) { pkg.compose(s, if (animate) frame else null)?.asImageBitmap() }
+    val color = state.carColor
+    val bitmap = remember(pkg, s, if (animate) frame else 0, color) { pkg.compose(s, if (animate) frame else null, color)?.asImageBitmap() }
     if (bitmap != null) {
         Image(
             bitmap, contentDescription = "Bilen din",
-            modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height).padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height)
+                .then(if (onTap != null) Modifier.pointerInput(onTap) { detectTapGestures { onTap() } } else Modifier)
+                .padding(vertical = 8.dp),
             contentScale = ContentScale.Fit,
         )
     }
