@@ -95,6 +95,20 @@ class StatusTest {
         assertEquals(65.0, s.preciseSoc); assertEquals(false, s.tailgateOpen); assertEquals(false, s.driving)
     }
 
+    @Test fun pluggedInFollowsConnectionSignal() {
+        fun plugged(sig: String) = CarStatus.parse(parseJson("""{"signal":{$sig}}""").obj as JsonObject).pluggedIn
+        // C10 unplugged but 1197 (DC input) still 1: must read as not connected.
+        assertEquals(false, plugged(""""1149":0,"1197":1,"47":0,"1178":0,"1200":0"""))
+        assertEquals(false, plugged(""""1149":0,"1197":1"""))
+        assertEquals(true, plugged(""""1149":1,"1197":0"""))
+        assertEquals(true, plugged(""""1149":2,"1178":-8,"1200":120"""))
+        assertEquals(true, plugged(""""1149":4"""))
+        assertEquals(false, plugged(""""1149":5"""))
+        assertEquals(false, plugged(""""1149":2,"1319":50"""))
+        assertEquals(true, plugged(""""47":1"""))
+        assertEquals(null, plugged(""""1204":60"""))
+    }
+
     @Test fun sunshadeLevel() {
         fun lvl(v: Int) = CarStatus.parse(parseJson("""{"sunShade":$v,"signal":{}}""").obj as JsonObject).sunshadeLevel
         assertEquals(0, lvl(0)); assertEquals(6, lvl(6)); assertEquals(10, lvl(10)); assertEquals(6, lvl(60))
