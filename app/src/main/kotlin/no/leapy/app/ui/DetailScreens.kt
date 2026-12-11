@@ -362,8 +362,11 @@ private fun SunshadeCard(level: Int?, phase: CmdPhase, busy: Boolean, movingTo: 
         Slider(
             value = shown,
             onValueChange = { target = it },
-            onValueChangeFinished = { val l = shown.roundToInt(); if (l != level) onSet(l) else target = null },
-            valueRange = 0f..10f, steps = 9, enabled = !busy && !locked && level != null,
+            // Read the live target, not the value from the last composition: a quick tap ends
+            // before the screen redraws, and the old value would make the tap send nothing.
+            onValueChangeFinished = { val l = target?.roundToInt(); if (l != null && l != level) onSet(l) else target = null },
+            // Usable even when the car has not reported the shade yet (then it shows as closed).
+            valueRange = 0f..10f, steps = 9, enabled = !busy && !locked,
             colors = SliderDefaults.colors(
                 thumbColor = C.On, activeTrackColor = cmdTint(phase, C.Accent), inactiveTrackColor = C.CardHigh,
                 activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
