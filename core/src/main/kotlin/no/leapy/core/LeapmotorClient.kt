@@ -250,6 +250,18 @@ class LeapmotorClient(
     /** Sends a command and waits until the car confirms it (or throws). */
     @Synchronized
     fun send(vin: String, cmd: Command) {
+        val started = System.currentTimeMillis()
+        CommandLog.add("→ ${cmd.label}: cmd ${cmd.cmdId} ${cmd.content}")
+        try {
+            sendInner(vin, cmd)
+            CommandLog.add("✓ ${cmd.label}: bilen bekreftet etter ${(System.currentTimeMillis() - started) / 1000} s")
+        } catch (e: Exception) {
+            CommandLog.add("✗ ${cmd.label}: ${e.message} (etter ${(System.currentTimeMillis() - started) / 1000} s)")
+            throw e
+        }
+    }
+
+    private fun sendInner(vin: String, cmd: Command) {
         withAuthRetry { s ->
             val key = signKey(s)
             if (!cmd.requiresPin) {
@@ -273,16 +285,20 @@ class LeapmotorClient(
 
             val h = signer.signed(key, s.deviceId, mapOf("vin" to vin, "cmdId" to cmd.cmdId, "cmdContent" to cmd.content, "operatePassword" to op)).withAuth(s)
             val body = "cmdContent=${Crypto.quote(cmd.content)}&vin=${Crypto.quote(vin)}&cmdId=${Crypto.quote(cmd.cmdId)}&operatePassword=${Crypto.quote(op)}"
-            val res = parse(post(accountClient(s), "/carownerservice/oversea/vehicle/v1/app/remote/ctl", h, body), cmd.label)
+            val raw = post(accountClient(s), "/carownerservice/oversea/vehicle/v1/app/remote/ctl", h, body)
+            CommandLog.add("  sendt, svar HTTP ${raw.code}: ${raw.body.take(300)}")
+            val res = parse(raw, cmd.label)
 
             val d = res["data"].obj ?: return@withAuthRetry
             val ctlId = d["remoteCtlId"].str ?: return@withAuthRetry
             val timeout = (d["queryRemoteCtlResultTimeout"].long ?: 30000L).coerceAtLeast(1000)
             val interval = (d["queryInterval"].long ?: 2000L).coerceAtLeast(250)
             val deadline = System.currentTimeMillis() + timeout
+            var lastLogged: String? = null
             while (true) {
                 val ph = signer.signed(key, s.deviceId, mapOf("remoteCtlId" to ctlId)).withAuth(s)
                 val r = parse(post(accountClient(s), "/carownerservice/oversea/vehicle/v1/app/remote/ctl/result/query", ph, "remoteCtlId=${Crypto.quote(ctlId)}"), cmd.label)
+                if (r["data"].toString() != lastLogged) { lastLogged = r["data"].toString(); CommandLog.add("  resultat: ${r.toString().take(300)}") }
                 if (r["data"].int == 1) return@withAuthRetry
                 if (System.currentTimeMillis() + interval >= deadline) {
                     val last = r["data"]?.toString()

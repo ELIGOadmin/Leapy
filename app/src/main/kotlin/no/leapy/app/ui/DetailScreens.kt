@@ -466,6 +466,11 @@ fun SettingsScreen(state: UiState, vm: CarViewModel, onBack: () -> Unit) {
         ActionRow("Åpne Leapmotor-appen", "Åpne") { openLeapmotorApp(ctx) }
         ActionRow("Nøkkelen kobler ikke til? Start den på nytt i bilen", "Start", phase = state.phaseOf(Command.BLE_KEY_RESTART)) { vm.send(Command.BLE_KEY_RESTART) }
 
+        SectionLabel("Feilsøking solskjerm")
+        ActionRow("Alternativ kommando: åpne", "Åpne", phase = state.phaseOf(Command.ROOF_ALT_OPEN)) { vm.send(Command.ROOF_ALT_OPEN) }
+        ActionRow("Alternativ kommando: lukk", "Lukk", phase = state.phaseOf(Command.ROOF_ALT_CLOSE)) { vm.send(Command.ROOF_ALT_CLOSE) }
+        CommandLogView(vm)
+
         Spacer(Modifier.height(32.dp))
         BigButton("Logg ut", primary = false, onClick = vm::logout)
         SupportCard()
@@ -504,5 +509,24 @@ fun openLeapmotorApp(ctx: android.content.Context) {
     } catch (e: android.content.ActivityNotFoundException) {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$LEAPMOTOR_PACKAGE"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/** The command log (what was sent and what Leapmotor answered), with a button that copies it. */
+@Composable
+private fun CommandLogView(vm: CarViewModel) {
+    val ctx = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    ActionRow("Kommandologg", if (open) "Skjul" else "Vis") { text = vm.commandLog(); open = !open }
+    if (open) {
+        ActionRow("Kopier loggen og lim den inn i chatten", "Kopier") {
+            text = vm.commandLog()
+            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Leapy-logg", text))
+        }
+        Text(text.ifEmpty { "Tom ennå. Prøv solskjermen først." }, fontSize = 11.sp, color = C.Sub, lineHeight = 14.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Card).padding(12.dp))
     }
 }

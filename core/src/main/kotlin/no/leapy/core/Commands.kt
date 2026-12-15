@@ -30,6 +30,10 @@ data class Command(val label: String, val cmdId: String, val content: String, va
         fun sunshadeTarget(cmd: Command): Int? =
             if (cmd.cmdId != "240") null else Regex("\"value\":\"(\\d+)\"").find(cmd.content)?.groupValues?.get(1)?.toIntOrNull()
 
+        /** Sunroof command (cmd 300) from leapmotor-api, listed for C10/C16. Test alternative for the sunshade. */
+        val ROOF_ALT_OPEN = Command("Solskjerm alt. åpne", "300", value("open"))
+        val ROOF_ALT_CLOSE = Command("Solskjerm alt. lukk", "300", value("close"))
+
         val BATTERY_PREHEAT_ON = Command("Forvarm batteri", "160", value("ptcon"))
         val BATTERY_PREHEAT_OFF = Command("Stopp batteriforvarming", "160", value("ptcoff"))
         val CHARGE_START = Command("Start lading", "193", value("start"))

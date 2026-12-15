@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import no.leapy.core.CarStatus
 import no.leapy.core.Command
+import no.leapy.core.CommandLog
 import no.leapy.core.LeapmotorClient
 import no.leapy.core.LeapmotorTimeoutException
 import no.leapy.core.LeapmotorException
@@ -131,6 +132,8 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 val raw: JsonObject = withContext(Dispatchers.IO) { cl.rawStatus(v) }
                 if (_state.value.carImage == null) loadCarImage(cl, v)
                 store.lastStatusJson = raw.toString()
+                logVehicle(v)
+                logShade(raw)
                 DoorAlerts.observe(getApplication(), CarStatus.parse(raw))
                 _state.update {
                     it.copy(
@@ -184,7 +187,15 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun send(cmd: Command) = run(cmd.label, expectedAfter(cmd), Command.sunshadeTarget(cmd), expectKey(cmd)) { cl, vin -> cl.send(vin, cmd) }
+    private fun logTap(cmd: Command): CarViewModel {
+        if (cmd.cmdId == "240" || cmd.cmdId == "300") {
+            val st = _state.value
+            CommandLog.add("Trykk: ${cmd.label}${if (cmd.label in st.sending) " (venter fortsatt på forrige, ignorert)" else ""}")
+        }
+        return this
+    }
+
+    fun send(cmd: Command) = logTap(cmd).run(cmd.label, expectedAfter(cmd), Command.sunshadeTarget(cmd), expectKey(cmd)) { cl, vin -> cl.send(vin, cmd) }
 
     /** Commands with the same key change the same thing, so a newer one replaces the older expected state. */
     private fun expectKey(cmd: Command): String =
@@ -295,7 +306,9 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         for (i in 0 until 16) {
             runCatching { fetchStatus(cl) }
             val level = _state.value.status?.sunshadeLevel
-            if (level != null && (level == target || (start != null && level != start))) return true
+            // Only a real change counts. "Already at the target" says nothing, since the C10 reports
+            // only open/closed and that report can be stale.
+            if (level != null && if (start != null) level != start else level == target) return true
             delay(2500)
         }
         return false
@@ -421,9 +434,30 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         val v = _state.value.vehicle ?: return
         val raw: JsonObject = withContext(Dispatchers.IO) { cl.rawStatus(v) }
         store.lastStatusJson = raw.toString()
+        logShade(raw)
         DoorAlerts.observe(getApplication(), CarStatus.parse(raw))
         _state.update { it.copy(status = withExpected(CarStatus.parse(raw)), lastFetchMillis = System.currentTimeMillis()) }
     }
+
+    private var loggedVin: String? = null
+    private var lastShadeRaw: String? = null
+
+    /** Writes the car's model and its remote-control rights (rightList) to the command log once. */
+    private fun logVehicle(v: Vehicle) {
+        if (loggedVin == v.vin) return
+        loggedVin = v.vin
+        CommandLog.add("Bil: ${v.carType}${if (v.isShared) " (delt)" else ""}, rettigheter: ${v.rights.sorted().joinToString(",").ifEmpty { "ingen" }}")
+    }
+
+    /** Logs what the car reports for the sunshade whenever it changes. */
+    private fun logShade(raw: JsonObject) {
+        val sig = raw["signal"].obj
+        val now = "sunShade=${raw["sunShade"]} signal1724=${sig?.get("1724")} (tid ${sig?.get("sts") ?: raw["collectTime"]})"
+        val key = now.substringBefore(" (tid")
+        if (key != lastShadeRaw) { lastShadeRaw = key; CommandLog.add("Solskjerm-status: $now") }
+    }
+
+    fun commandLog(): String = CommandLog.text()
 
     fun clearMessages() = _state.update { it.copy(message = null, error = null) }
 
